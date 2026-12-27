@@ -1,0 +1,493 @@
+# Runs the full Node/PDF test suite (sharded), production build, lint, Playwright, and Cypress on
+# pushes to master and manual workflow_dispatch runs.
+name: ci
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Node test files to run instead of the whole suite (space-separated paths or globs). Empty: the full suite.'
+        required: false
+        default: ''
+      failfirst:
+        description: 'Fail-first checks, space-separated "sha:test1,test2" — the commit''s src/ and vite.config.js changes are undone and its tests must fail, then pass with them.'
+        required: false
+        default: ''
+      playwright:
+        description: 'Playwright: all, none, or spec files (space-separated). Empty: all, unless tests or failfirst is set.'
+        required: false
+        default: ''
+      cypress:
+        description: 'Cypress: all, none, or spec files (space-separated). Empty: all, unless tests or failfirst is set.'
+        required: false
+        default: ''
+      perf:
+        description: 'Performance budgets (tests/perf; never part of the gate): node (PDF build, one keystroke, start-up size), browser (Chromium: last key to the pages), or all. Set, only this runs.'
+        required: false
+        default: ''
+      shots:
+        description: 'Screenshots of the main screens (tests/playwright/zz-screenshots.spec.mjs), uploaded as the artifact ui-shots: true. Pair it with tests/playwright none/cypress none and one cheap test file so the rest of the gate stays out of the way.'
+        required: false
+        default: ''
+
+# A push to master cancels the run it supersedes; each dispatch runs to the end, so checks started
+# side by side on one branch never cancel one another.
+concurrency:
+  group: ${{ github.event_name == 'push' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: suite (${{ matrix.shard }}/6)
+    # The whole suite: on a push, or a dispatch that names neither test files nor fail-first checks.
+    if: github.event_name == 'push' || (inputs.tests == '' && inputs.failfirst == '' && inputs.perf == '')
+    runs-on: ubuntu-latest
+    # The PDF tests read text through Poppler and MuPDF, and some measure what Poppler 26.01 does
+    # (pdftotext -raw word gaps): run them on the same Ubuntu release the project is developed on.
+    container: ubuntu:26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: System packages
+        # The 26.04 mirrors are sometimes mid-sync (a listed package 404s: run 36015200631): try three times,
+        # re-reading the index each time, before calling it a failure.
+        run: |
+          for i in 1 2 3; do
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              git ca-certificates curl xz-utils poppler-utils mupdf-tools > /dev/null && break
+            echo "apt attempt $i failed"; sleep $((i * 15))
+          done
+          command -v pdftotext > /dev/null && command -v mutool > /dev/null || { echo "::error::apt failed three times"; exit 1; }
+          pdftotext -v 2>&1 | head -1; mutool -v 2>&1 | head -1
+          # tests/pdf/85-ats-pdfminer-dates runs only where pdfminer.six imports: install it (distro package,
+          # else pip), and warn, not fail, if neither works, so the gate never hangs on a mirror.
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 python3-pdfminer > /dev/null 2>&1 \
+            || { DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 python3-pip > /dev/null 2>&1 \
+                 && python3 -m pip install -q --break-system-packages pdfminer.six; } || true
+          python3 -c 'import pdfminer, pdfminer.high_level; print("pdfminer", pdfminer.__version__)' || echo "::warning::pdfminer.six is not installed: tests/pdf/85-ats-pdfminer-dates will skip"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: node --test (shard ${{ matrix.shard }}/6)
+        run: |
+          set -o pipefail
+          node --test --test-shard=${{ matrix.shard }}/6 --test-concurrency=4 \
+            "tests/pdf/**/*.test.mjs" "tests/unit/*.unit.mjs" 2>&1 | tee suite.log
+          echo "suite exit $?"
+      - name: Summary
+        if: always()
+        run: |
+          grep -E '^# (tests|pass|fail|todo|skipped|cancelled)' suite.log || true
+          grep -E '^not ok' suite.log | head -40 || true
+          # A skipped test is not a failure (some skip on purpose, e.g. 24-private-data without the
+          # owner's private file) but it proves nothing: name each one, so a skip nobody meant shows (R2-154).
+          skipped=$(grep -E '^ *ok [0-9]+ - .* # SKIP' suite.log | sed -E 's/^ *ok [0-9]+ - //' || true)
+          if [ -n "$skipped" ]; then
+            echo "::warning title=Skipped tests (shard ${{ matrix.shard }}/6)::$(printf '%s\n' "$skipped" | wc -l) skipped:%0A$(printf '%s\n' "$skipped" | sed 's/%/%25/g' | awk -v ORS='%0A' 1)"
+          fi
+
+  # Named test files on one machine (the tests input), in the suite's container.
+  tests:
+    if: github.event_name == 'workflow_dispatch' && inputs.tests != ''
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      TESTS: ${{ inputs.tests }}
+    steps:
+      - name: System packages
+        # The 26.04 mirrors are sometimes mid-sync (a listed package 404s: run 36015200631): try three times,
+        # re-reading the index each time, before calling it a failure.
+        run: |
+          for i in 1 2 3; do
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              git ca-certificates curl xz-utils poppler-utils mupdf-tools > /dev/null && break
+            echo "apt attempt $i failed"; sleep $((i * 15))
+          done
+          command -v pdftotext > /dev/null && command -v mutool > /dev/null || { echo "::error::apt failed three times"; exit 1; }
+          pdftotext -v 2>&1 | head -1; mutool -v 2>&1 | head -1
+          # tests/pdf/85-ats-pdfminer-dates runs only where pdfminer.six imports: install it (distro package,
+          # else pip), and warn, not fail, if neither works, so the gate never hangs on a mirror.
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 python3-pdfminer > /dev/null 2>&1 \
+            || { DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 python3-pip > /dev/null 2>&1 \
+                 && python3 -m pip install -q --break-system-packages pdfminer.six; } || true
+          python3 -c 'import pdfminer, pdfminer.high_level; print("pdfminer", pdfminer.__version__)' || echo "::warning::pdfminer.six is not installed: tests/pdf/85-ats-pdfminer-dates will skip"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: node --test (named files)
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=4 $TESTS 2>&1 | tee tests.log
+      - name: Summary
+        if: always()
+        run: |
+          grep -E '^# (tests|pass|fail|todo|skipped|cancelled)' tests.log || true
+          grep -E '^not ok' tests.log | head -40 || true
+          # A skipped test is not a failure (some skip on purpose, e.g. 24-private-data without the
+          # owner's private file) but it proves nothing: name each one, so a skip nobody meant shows (R2-154).
+          skipped=$(grep -E '^ *ok [0-9]+ - .* # SKIP' tests.log | sed -E 's/^ *ok [0-9]+ - //' || true)
+          if [ -n "$skipped" ]; then
+            echo "::warning title=Skipped tests::$(printf '%s\n' "$skipped" | wc -l) skipped:%0A$(printf '%s\n' "$skipped" | sed 's/%/%25/g' | awk -v ORS='%0A' 1)"
+          fi
+
+  # Fail-first (the failfirst input): for each "sha:tests", on a machine of its own, undo that
+  # commit's changes to src/ and vite.config.js (and to a yarn patch and yarn.lock, then reinstall) on this checkout —
+  # its diff reversed, or its parent's files where later work moved the lines — and its tests must
+  # fail; restored, they must pass. A test that passes without its fix proves nothing.
+  # One machine per check: the input's "sha:tests" pairs become a matrix.
+  failfirst-plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.failfirst != ''
+    runs-on: ubuntu-latest
+    outputs:
+      pairs: ${{ steps.plan.outputs.pairs }}
+    steps:
+      - id: plan
+        env:
+          FAILFIRST: ${{ inputs.failfirst }}
+        run: echo "pairs=$(printf '%s\n' $FAILFIRST | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  failfirst:
+    name: failfirst (${{ matrix.pair }})
+    needs: failfirst-plan
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: ${{ fromJSON(needs.failfirst-plan.outputs.pairs) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      FAILFIRST: ${{ matrix.pair }}
+    steps:
+      - name: System packages
+        # The 26.04 mirrors are sometimes mid-sync (a listed package 404s: run 36015200631): try three times,
+        # re-reading the index each time, before calling it a failure.
+        run: |
+          for i in 1 2 3; do
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              git ca-certificates curl xz-utils poppler-utils mupdf-tools > /dev/null && break
+            echo "apt attempt $i failed"; sleep $((i * 15))
+          done
+          command -v pdftotext > /dev/null && command -v mutool > /dev/null || { echo "::error::apt failed three times"; exit 1; }
+          pdftotext -v 2>&1 | head -1; mutool -v 2>&1 | head -1
+          # tests/pdf/85-ats-pdfminer-dates runs only where pdfminer.six imports: install it (distro package,
+          # else pip), and warn, not fail, if neither works, so the gate never hangs on a mirror.
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 python3-pdfminer > /dev/null 2>&1 \
+            || { DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 python3-pip > /dev/null 2>&1 \
+                 && python3 -m pip install -q --break-system-packages pdfminer.six; } || true
+          python3 -c 'import pdfminer, pdfminer.high_level; print("pdfminer", pdfminer.__version__)' || echo "::warning::pdfminer.six is not installed: tests/pdf/85-ats-pdfminer-dates will skip"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: Fail-first
+        run: |
+          git config --global --add safe.directory "$PWD"
+          status=0
+          for pair in $FAILFIRST; do
+            sha=${pair%%:*}; files=${pair#*:}; files=${files//,/ }
+            if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then echo "::error::$sha is not in this checkout"; status=1; continue; fi
+            src=$(git diff --name-only "$sha^" "$sha" -- src/ .yarn/patches/ yarn.lock vite.config.js)
+            if [ -z "$src" ]; then echo "::error::$sha changes nothing under src/ or in vite.config.js"; status=1; continue; fi
+            # A fix in a patched dependency only counts once node_modules is rebuilt from the reverted patch.
+            deps=$(printf '%s\n' $src | grep -E '^(\.yarn/patches/|yarn\.lock$)' || true)
+            if git diff "$sha^" "$sha" -- $src | git apply -R 2>/dev/null; then how='its diff reversed'
+            else git reset -q --hard HEAD; git checkout "$sha^" -- $src 2>/dev/null || git rm -q -- $src; how="its parent's files"; fi
+            [ -n "$deps" ] && yarn install > /dev/null
+            if node --test --test-concurrency=4 $files > ff.log 2>&1; then
+              echo "::error::$sha — $files pass WITHOUT the fix ($how)"; status=1
+            else
+              echo "ok  $sha — $files fail without the fix ($how): $(grep -E '^# fail' ff.log)"
+            fi
+            git reset -q --hard HEAD; git clean -fdq -- src
+            [ -n "$deps" ] && yarn install --immutable > /dev/null
+            if node --test --test-concurrency=4 $files > ff.log 2>&1; then
+              echo "ok  $sha — $files pass with it"
+            else
+              echo "::error::$sha — $files FAIL with the fix"; grep -E '^not ok' ff.log | head -20; status=1
+            fi
+          done
+          exit $status
+
+  build:
+    if: github.event_name == 'push' || (inputs.playwright != 'none' && (inputs.playwright != '' || (inputs.tests == '' && inputs.failfirst == '' && inputs.perf == '')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: Production build
+        run: ./node_modules/.bin/vite build --mode production --outDir dist --emptyOutDir
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+
+  # Opt-in (dispatch input `shots`): the main screens as PNGs, to look at the UI without running the app.
+  shots:
+    if: inputs.shots == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: Production build
+        run: ./node_modules/.bin/vite build --mode production --outDir dist --emptyOutDir
+      - name: Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Screenshots
+        env:
+          SHOTS_DIR: ${{ github.workspace }}/shots
+        run: ./node_modules/.bin/playwright test tests/playwright/zz-screenshots.spec.mjs --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots
+          path: shots
+          if-no-files-found: warn
+          retention-days: 7
+
+  # Split across machines like the suite: one browser suite on one machine was the run's longest job.
+  playwright:
+    name: playwright (${{ matrix.shard }}/3)
+    needs: build
+    if: github.event_name == 'push' || (inputs.playwright != 'none' && (inputs.playwright != '' || (inputs.tests == '' && inputs.failfirst == '' && inputs.perf == '')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Playwright
+        env:
+          SPECS: ${{ (inputs.playwright != 'all' && inputs.playwright != '') && inputs.playwright || '' }}
+        run: |
+          # --pass-with-no-tests is for a shard that holds none of the named specs. It would also pass a name
+          # that matches no spec at all (a typo): all three shards empty, green, nothing run. Each name must
+          # match a spec file (Playwright reads it as a pattern on the path; ":12" line suffixes are dropped).
+          for name in $SPECS; do
+            pattern=${name%%:[0-9]*}
+            ls tests/playwright/*.spec.* | grep -qE -- "$pattern" || { echo "::error::no Playwright spec matches '$name'"; exit 1; }
+          done
+          ./node_modules/.bin/playwright test $SPECS --shard=${{ matrix.shard }}/3 --pass-with-no-tests
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: test-results
+          retention-days: 3
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: oxlint
+        run: ./node_modules/.bin/oxlint src tests cypress
+
+  # The job tracker and the boards keep dates as local calendar days ('YYYY-MM-DD'), so a day off for a user
+  # east or west of UTC (a deadline, "due today", a calendar row, the week start, a month end across a clock
+  # change) cannot show on the suite's machines: they all run in UTC. This runs the date-sensitive test files
+  # again, each shard with the process clock in another zone: Auckland (UTC+12/13, daylight saving in
+  # September and April), Los Angeles (UTC-7/8, March and November) and Kolkata (UTC+5:30). The files are
+  # pure-JS, so no container or Poppler. tests/pdf/379 keeps the list true (every file exists, the zones stay).
+  # A file that gets a date from the clock must build it from local parts (new Date(y, m, d, …)) to belong here.
+  timezones:
+    name: timezones (${{ matrix.tz }})
+    if: github.event_name == 'push' || (inputs.tests == '' && inputs.failfirst == '' && inputs.perf == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [Pacific/Auckland, America/Los_Angeles, Asia/Kolkata]
+    env:
+      TZ_TESTS: >-
+        tests/unit/dates.unit.mjs
+        tests/unit/ui-format.unit.mjs
+        tests/unit/job-query.unit.mjs
+        tests/unit/job-edits.unit.mjs
+        tests/unit/board-model.unit.mjs
+        tests/unit/board-query.unit.mjs
+        tests/unit/board-ops.unit.mjs
+        tests/unit/tracker-views.unit.mjs
+        tests/unit/career-history.unit.mjs
+        tests/unit/377-cyc8-demo-deadline-dst.unit.mjs
+        tests/unit/378-cyc8-calendar-summary-zones.unit.mjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: node --test in ${{ matrix.tz }}
+        env:
+          TZ: ${{ matrix.tz }}
+        run: |
+          set -o pipefail
+          node -p "'process clock: ' + Intl.DateTimeFormat().resolvedOptions().timeZone + ', ' + new Date(2026, 0, 15, 12).toString()"
+          node --test --test-concurrency=4 $TZ_TESTS 2>&1 | tee timezones.log
+      - name: Summary
+        if: always()
+        run: |
+          grep -E '^# (tests|pass|fail|todo|skipped|cancelled)' timezones.log || true
+          grep -E '^not ok' timezones.log | head -40 || true
+
+  # Cypress end to end against the e2e build (docs/knowledge/08-testing.md: its fake sign-in seam).
+  # It was never run by the gate before (R2-152), so a spec that goes stale now shows here.
+  # Cypress has no sharding of its own: each machine runs every 4th spec file, in name order.
+  cypress:
+    name: cypress (${{ matrix.shard }}/4)
+    if: github.event_name == 'push' || (inputs.cypress != 'none' && (inputs.cypress != '' || (inputs.tests == '' && inputs.failfirst == '' && inputs.perf == '')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: Cypress binary
+        run: ./node_modules/.bin/cypress install && ./node_modules/.bin/cypress verify
+      - name: Cypress (shard ${{ matrix.shard }}/4)
+        env:
+          PICK: ${{ (inputs.cypress != 'all' && inputs.cypress != '') && inputs.cypress || '' }}
+        run: |
+          # The log is kept for the retry report below; pipefail keeps Cypress's own exit status.
+          set -o pipefail
+          ALL=$( [ -n "$PICK" ] && printf '%s\n' $PICK || find cypress/e2e -name '*.cy.js' )
+          SPECS=$(printf '%s\n' $ALL | sort | awk -v n=4 -v k=${{ matrix.shard }} '(NR - 1) % n == k - 1' | paste -sd, -)
+          if [ -z "$SPECS" ]; then echo "no specs on this shard"; exit 0; fi
+          echo "specs: $SPECS"
+          ./node_modules/.bin/vite build --mode e2e
+          ./node_modules/.bin/start-server-and-test "./node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort" \
+            http://127.0.0.1:4173 "./node_modules/.bin/cypress run --e2e --spec $SPECS" 2>&1 | tee cypress-run.log
+      # retries { runMode: 1 } (cypress.config.js) lets a spec that fails once and passes again stay green.
+      # Name each such spec as a warning and on the summary so a real race does not pass unseen. This step
+      # only reports: it never fails, and the Cypress step above alone decides the job.
+      - name: Cypress retries (warning only)
+        if: always()
+        continue-on-error: true
+        run: node tools/ci/cypress-retries.mjs cypress-run.log "shard ${{ matrix.shard }}/4" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cypress-screenshots-${{ matrix.shard }}
+          path: cypress/screenshots
+          retention-days: 3
+
+  # Performance budgets (tests/perf/run.mjs, docs/knowledge/08-testing.md): a dispatch with `perf` set, and
+  # only then — never part of the gate, since a shared runner's timings say too little to fail a push over.
+  # node: the PDF build, one keystroke's build-open-paint, the start-up path's size. browser: Chromium against
+  # a production build, the last key to the pages that show it, then Gate B (perf-gate-b.spec.mjs: long tasks and
+# key delay, the PDF worker against the main thread). all: both. The run exits non-zero when a
+  # ceiling in tests/perf/budgets.mjs is missed; its table is on the job's summary.
+  perf:
+    name: perf (${{ inputs.perf }})
+    if: github.event_name == 'workflow_dispatch' && inputs.perf != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PERF: ${{ inputs.perf }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: corepack enable && yarn install --immutable
+      - name: Groups
+        id: groups
+        run: |
+          case "$PERF" in
+            browser) echo "only=browser" >> "$GITHUB_OUTPUT" ;;
+            all) echo "only=render,keystroke,startup,browser" >> "$GITHUB_OUTPUT" ;;
+            *) echo "only=render,keystroke,startup" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Production build
+        if: contains(steps.groups.outputs.only, 'browser')
+        run: ./node_modules/.bin/vite build --mode production --outDir dist --emptyOutDir
+      - name: Chromium
+        if: contains(steps.groups.outputs.only, 'browser')
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Budgets
+        env:
+          ONLY: ${{ steps.groups.outputs.only }}
+        run: |
+          set -o pipefail
+          node tests/perf/run.mjs --only="$ONLY" 2>&1 | tee perf.log
+      # Gate B (tests/playwright/perf-gate-b.spec.mjs, PERF-6): the longest main-thread task and key delay while
+      # typing, with the PDF worker and with it refused. A measurement the Playwright gate skips; here it runs.
+      - name: Gate B
+        if: ${{ !cancelled() && contains(steps.groups.outputs.only, 'browser') }}
+        env:
+          PERF_GATE_B: '1'
+        run: |
+          set -o pipefail
+          ./node_modules/.bin/playwright test tests/playwright/perf-gate-b.spec.mjs --reporter=list 2>&1 | tee gate-b.log
+      - name: Summary
+        if: always()
+        run: |
+          [ -f perf.log ] && { echo '```'; cat perf.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          [ -f gate-b.log ] && { echo '```'; grep -E 'Gate B|passed|failed|Error' gate-b.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
