@@ -2098,6 +2098,37 @@ __metadata:
   languageName: node
   linkType: hard
 
+"clearcv@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "clearcv@workspace:."
+  dependencies:
+    "@dnd-kit/core": "npm:^6.3.1"
+    "@dnd-kit/sortable": "npm:^10.0.0"
+    "@dnd-kit/utilities": "npm:^3.2.2"
+    "@fontsource/noto-sans": "npm:^5.2.10"
+    "@napi-rs/canvas": "npm:^1.0.0"
+    "@playwright/test": "npm:^1.63.0"
+    "@react-pdf/renderer": "npm:^4.5.1"
+    "@tailwindcss/vite": "npm:^4.3.1"
+    "@types/react": "npm:^19.2.17"
+    "@types/react-dom": "npm:^19.2.3"
+    "@vitejs/plugin-react": "npm:^6.0.2"
+    cypress: "npm:14.5.4"
+    docx: "npm:^9.7.1"
+    firebase: "npm:^12.15.0"
+    lucide-react: "npm:^1.21.0"
+    oxlint: "npm:^1.69.0"
+    pdfjs-dist: "npm:^6.1.200"
+    playwright: "npm:^1.61.1"
+    react: "npm:^19.2.7"
+    react-dom: "npm:^19.2.7"
+    react-router-dom: "npm:^7.18.0"
+    start-server-and-test: "npm:^3.0.12"
+    tailwindcss: "npm:^4.3.1"
+    vite: "npm:^8.1.0"
+  languageName: unknown
+  linkType: soft
+
 "cli-cursor@npm:^3.1.0":
   version: 3.1.0
   resolution: "cli-cursor@npm:3.1.0"
@@ -2692,37 +2723,6 @@ __metadata:
   checksum: 10c0/59d0200235e699904dc12651601427424d01cd31782f998e10f3c216193946be6ae6276c438c04a8d80c499bd478e277b7f6caf8b3498199acbc4353a3469037
   languageName: node
   linkType: hard
-
-"flowcv@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "flowcv@workspace:."
-  dependencies:
-    "@dnd-kit/core": "npm:^6.3.1"
-    "@dnd-kit/sortable": "npm:^10.0.0"
-    "@dnd-kit/utilities": "npm:^3.2.2"
-    "@fontsource/noto-sans": "npm:^5.2.10"
-    "@napi-rs/canvas": "npm:^1.0.0"
-    "@playwright/test": "npm:^1.63.0"
-    "@react-pdf/renderer": "npm:^4.5.1"
-    "@tailwindcss/vite": "npm:^4.3.1"
-    "@types/react": "npm:^19.2.17"
-    "@types/react-dom": "npm:^19.2.3"
-    "@vitejs/plugin-react": "npm:^6.0.2"
-    cypress: "npm:14.5.4"
-    docx: "npm:^9.7.1"
-    firebase: "npm:^12.15.0"
-    lucide-react: "npm:^1.21.0"
-    oxlint: "npm:^1.69.0"
-    pdfjs-dist: "npm:^6.1.200"
-    playwright: "npm:^1.61.1"
-    react: "npm:^19.2.7"
-    react-dom: "npm:^19.2.7"
-    react-router-dom: "npm:^7.18.0"
-    start-server-and-test: "npm:^3.0.12"
-    tailwindcss: "npm:^4.3.1"
-    vite: "npm:^8.1.0"
-  languageName: unknown
-  linkType: soft
 
 "follow-redirects@npm:^1.16.0":
   version: 1.16.0
