@@ -574,7 +574,11 @@ export function markdownLines(md) {
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
 const SEASON = '(?:spring|summer|fall|autumn|winter)';
 /** One date as the app's Date formats print it, or as people type it: "Mar 2021", "03/2021", "2021-03", "2021". */
-const DAY = `(?:${MONTH},?\\s+\\d{4}|${SEASON}\\s+\\d{4}|\\d{1,2}\\s*[/.]\\s*\\d{4}|\\d{1,2}-\\d{4}|\\d{4}\\s*[/.-]\\s*(?:0?[1-9]|1[0-2])(?!\\d)|(?:19|20)\\d{2})`;
+// Keep day precision as written, including ambiguous slash dates, without guessing locale.
+const DATE_MONTH = String.raw`(?:0?[1-9]|1[0-2])`;
+const DATE_DAY = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+const FULL_DATE = String.raw`(?:[12]\d{3}-${DATE_MONTH}-${DATE_DAY}|(?:${DATE_MONTH}/${DATE_DAY}|${DATE_DAY}/${DATE_MONTH})/[12]\d{3})`;
+const DAY = `(?:${FULL_DATE}|${MONTH},?\\s+\\d{4}|${SEASON}\\s+\\d{4}|\\d{1,2}\\s*[/.]\\s*\\d{4}|\\d{1,2}-\\d{4}|\\d{4}\\s*[/.-]\\s*(?:0?[1-9]|1[0-2])(?!\\d)|(?:19|20)\\d{2})`;
 const NOW = '(?:present|current|currently|now|today|ongoing|till date|to date)';
 // A hyphen typed as Unicode's own, the non-breaking one ("2019‑2021" in a PDF of a Word file, text
 // pasted from one) or the minus sign, is a dash too.
@@ -1246,7 +1250,9 @@ function readHeader(type, header) {
   let above = 0;
   const stacked = type === 'certifications' && stackedCert(header);
   header.forEach((line, k) => {
-    const ps = pieces(line.text);
+    // Labelled fields use tabs for the date or location. A pipe can belong to the name.
+    const labelled = type === 'experience' && /^(?:Employer|Job Title): /i.test(line.text);
+    const ps = labelled ? line.text.split('\t').map((p) => p.trim()) : pieces(line.text);
     // A Markdown heading's own fields (headingFields), kept whole where its text is still theirs.
     const whole = line.fields?.join(' — ');
     // The text fields found on the lines above this one: a title line came before it when there are any.
@@ -1579,6 +1585,32 @@ function entryOf(type, header, body, aside = () => {}, roleLeads = type === 'vol
   }
 }
 
+// The PDF places the date beside the last line of a wrapped employer.
+// Only join when both the tabbed date and the next title confirm the boundary.
+function joinWrappedEmployers(lines) {
+  const result = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    let first = lines[i];
+    if (/^Employer: /i.test(first.text) && !first.text.includes('\t')) {
+      let j = i + 1;
+      while (j < lines.length && !lines[j].gap && !BULLET.test(lines[j].text)
+        && !/^(?:Employer|Job Title): /i.test(lines[j].text)) {
+        const parts = lines[j].text.split('\t');
+        if (parts.length > 1) {
+          if (parts.length === 2 && readDateRange(parts[1]) && /^Job Title: /i.test(lines[j + 1]?.text || '')) {
+            first = { ...first, text: lines.slice(i, j + 1).map((line) => line.text).join(' ') };
+            i = j;
+          }
+          break;
+        }
+        j += 1;
+      }
+    }
+    result.push(first);
+  }
+  return result;
+}
+
 /**
  * A section's lines as entries of `type`. An entry is found by its date: a line with text and a
  * date is its title line ("Company ⇥ Mar 2021 – Present", the PDF's and Word's), with the role or
@@ -1589,6 +1621,7 @@ function entryOf(type, header, body, aside = () => {}, roleLeads = type === 'vol
  * or a list starts the next one.
  */
 function entriesOf(type, lines, aside) {
+  if (type === 'experience') lines = joinWrappedEmployers(lines);
   lines = roleEntries(type, lines);
   // Only an entry's own line: a line of a list of them (below), or one not in a list. The text under
   // an entry ("• Placed first of 200 teams, 2019, 2020") stays as typed (R5-HUNT10 review).
