@@ -38,10 +38,11 @@ export function IssueCardView({ card, issueKey, done = false, overlay = false, m
           )}
         </div>
       )}
-      <div className="flex min-h-5 items-center gap-2">
+      {/* It wraps: a late card with a checklist, comments and points had no room for its key, which lay under the date. */}
+      <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
         <IssueTypeIcon type={card.type} />
         <span className={cx('shrink-0 text-[12px] font-semibold text-cv-muted', done && 'line-through decoration-ink-subtlest')}>{issueKey}</span>
-        <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+        <span className="flex min-w-0 grow items-center justify-end gap-2">
           {card.due && <DatePill value={card.due} done={done} size="sm" />}
           {checklist.length > 0 && (
             <span title={`Checklist: ${ticked} of ${checklist.length} done`} className={cx('inline-flex items-center gap-0.5 text-[11px] font-medium', ticked === checklist.length ? 'text-loz-done-ink' : 'text-cv-faint')}>
