@@ -5,6 +5,7 @@ import { addTodo as withTodo, toggleTodo } from '@/utils/jobEdits';
 import { visibleDone } from '@/utils/jobQuery';
 import { isImeKey } from '@/components/ui/compose';
 import { IconButton, controlClass, cx } from '@/components/ui';
+import { useCommitOnUnmount } from '@/components/job/Field';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 
 const DONE_PAGE_SIZE = 5;
@@ -35,6 +36,10 @@ export function TasksTab({ todos, onChange, readNow }) {
     setInput('');
     inputRef.current?.focus();
   }
+
+  // Typed and left with no Enter (another tab of the job, a link, the browser's Back): added, as a task's open text box
+  // is saved and a line typed under a board's checklist is added. It went without a word.
+  useCommitOnUnmount(() => { if (input.trim()) onChange(withTodo(now(), input)); });
 
   function change(id, edit) {
     const list = now();
