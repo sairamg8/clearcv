@@ -28,6 +28,17 @@ export function labelledName(lines) {
   return [{ ...lines[at], text: lines[at].text.replace(NAME_LABEL, '') }, ...lines.slice(at + 1)];
 }
 
+/**
+ * The header first where a side column (a Word table's: "CONTACT", "SKILLS" …) is read before it: "Lena Vogel" over "UX
+ * Designer" over the next heading. The résumé was named "Contact". `heading`, `headline`: does a line read as one?
+ */
+export function nameUnderColumn(lines, heading, headline) {
+  if (!lines[0] || lines[0].hint || !heading(lines[0].text)) return lines;
+  const at = lines.findIndex((l, i) => i > 0 && /^\p{Lu}[\p{L}.'’-]*(?:\s+[\p{L}.'’-]+){1,3}$/u.test(l.text) && !heading(l.text) && !headline(l.text)
+    && lines[i + 1] && headline(lines[i + 1].text) && !/\d|\t/.test(lines[i + 1].text) && (!lines[i + 2] || heading(lines[i + 2].text)));
+  return at < 0 ? lines : [lines[at], lines[at + 1], ...lines.slice(0, at), ...lines.slice(at + 2)];
+}
+
 /** "References available upon request": a remark, no entry's line. */
 export const REFERENCES_REMARK = /^references?\s+(?:(?:are|will\s+be)\s+)?(?:available|provided|furnished)\b.{0,30}\brequest\.?$/i;
 

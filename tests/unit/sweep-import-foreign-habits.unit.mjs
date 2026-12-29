@@ -78,3 +78,10 @@ test('a federal résumé: the grade stays with the title, and what follows the d
 test('"Skills & Interests" is a skills section', () => {
   assert.deepEqual(read(`${HEAD}SKILLS & INTERESTS\nTools: Excel, SQL\nInterests: Running, chess`).of('skills').map((s) => [s.category, s.skills]), [['Tools', 'Excel, SQL'], ['Interests', 'Running, chess']]);
 });
+
+test('a side column read first does not name the résumé, and a degree over its school beside the dates is whole', () => {
+  const { r, of } = read('CONTACT\nlena@example.com\n+49 170 1234567\nSKILLS\nFigma\nLANGUAGES\nGerman - Native\nLena Vogel\nUX Designer\nEXPERIENCE\nUX Designer, Kolibri GmbH\nMar 2020 – Present\n- Designed the app');
+  assert.deepEqual([r.personal.name, r.personal.title, r.personal.email], ['Lena Vogel', 'UX Designer', 'lena@example.com']);
+  assert.deepEqual(of('languages').map((l) => l.language), ['German']);
+  assert.deepEqual(read(`${HEAD}EDUCATION\n2011 – 2015\nBSc Civil Engineering\nAmerican University of Sharjah`).of('education').map((e) => [e.institution, e.degree, e.startDate, e.endDate]), [['American University of Sharjah', 'BSc Civil Engineering', '2011', '2015']]);
+});

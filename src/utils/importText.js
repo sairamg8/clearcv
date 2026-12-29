@@ -7,7 +7,7 @@
 // section; and every line the reading cannot place lands in a custom section, as text to review.
 //
 // Pure: no DOM, no file reading, relative imports only, so Node's test runner loads it as it is.
-import { NAME_DASH, REFERENCES_REMARK, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName } from './importForeign.js';
+import { NAME_DASH, REFERENCES_REMARK, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName, nameUnderColumn } from './importForeign.js';
 import { newId } from './ids.js';
 import { BASE_COVER_LETTER } from './defaultDataContent.js';
 import { SECTION_TYPE_DEFAULTS } from './defaultDataSectionTypes.js';
@@ -48,7 +48,7 @@ const HEADING_TYPES = (() => {
     'Industry Experience', 'Professional Employment', 'Employment Record', 'Work Background', 'Work Experience and Internships', 'Professional Work Experience']);
   add('skills', ['Skill Set', 'Skillset', 'Core Skills', 'Tech Stack', 'Technologies', 'Tools', 'Tools and Technologies', 'Expertise', 'Technical Expertise',
     'Professional Skills', 'Key Competencies', 'Core Competency', 'Technical Competencies', 'Technical Summary', 'Skills Summary', 'Skills and Abilities', 'Skills and Expertise',
-    'Computer Skills', 'Skills and Interests', 'Skills and Languages', 'IT Skills', 'Software Skills', 'Soft Skills', 'Hard Skills', 'Relevant Skills', 'Additional Skills', 'Other Skills']);
+    'Computer Skills', 'Skills and Interests', 'Skills and Languages', 'Skills and Certifications', 'Certifications and Skills', 'IT Skills', 'Software Skills', 'Soft Skills', 'Hard Skills', 'Relevant Skills', 'Additional Skills', 'Other Skills']);
   add('projects', ['Project Experience', 'Side Projects', 'Open Source Projects', 'Open Source Contributions']);
   add('awards', ['Honours', 'Honours and Awards', 'Awards and Honours', 'Awards and Achievements', 'Achievements and Awards', 'Awards and Recognition', 'Accomplishments', 'Scholarships and Awards']);
   add('languages', ['Language']);
@@ -2082,7 +2082,10 @@ function entriesOf(type, lines, aside) {
         if (header.length === 1 && pieces(L.text).length === 1 && titleLike(info[i])) {
           header.push(info[i++]);
           const n = info[i];
-          if (SECOND_LINE.has(type) && titleLike(n) && (pieces(n.text).length > 1 || PLACE.test(n.text))) header.push(info[i++]);
+          // A degree over its school, or the school over its degree, a line each (a table's cell beside the dates).
+          const [first, second] = [header[1].text, n?.text ?? ''];
+          const schooled = type === 'education' && ((DEGREE.test(first) && SCHOOL.test(second)) || (SCHOOL.test(first) && DEGREE.test(second)));
+          if (SECOND_LINE.has(type) && titleLike(n) && (schooled || pieces(n.text).length > 1 || PLACE.test(n.text))) header.push(info[i++]);
         }
         // A date column set beside its title ("Jan 2020 – Present ⇥ Senior Engineer", Europass and CV-table
         // layouts): the line under it, a name or a place, is the title's second field (the company, the school).
@@ -2326,7 +2329,7 @@ export function resumeFromText(input) {
   // A title over the name — "Curriculum Vitae", "Résumé", "CV", how most UK and European CVs open — names
   // no one: it was the name, and the real one the job title. It is the document's own, and goes.
   while (lines.length > 1 && DOCUMENT_TITLE.test(lines[0].text)) lines.shift();
-  if (!lines.some((l) => l.hint === 'name')) lines = labelledName(lines);
+  if (!lines.some((l) => l.hint === 'name')) lines = nameUnderColumn(labelledName(lines), (text) => Boolean(headingType(text)), (text) => ROLE.test(text) && nameLike(text));
 
   // The name: the file's own, else the first line.
   const nameAt = Math.max(0, lines.findIndex((l) => l.hint === 'name'));
