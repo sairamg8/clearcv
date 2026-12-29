@@ -7,7 +7,7 @@
 // section; and every line the reading cannot place lands in a custom section, as text to review.
 //
 // Pure: no DOM, no file reading, relative imports only, so Node's test runner loads it as it is.
-import { REFERENCES_REMARK, blankColumns, certificateTails, degreeFromSchool, employmentTypes, labelledName } from './importForeign.js';
+import { NAME_DASH, REFERENCES_REMARK, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName } from './importForeign.js';
 import { newId } from './ids.js';
 import { BASE_COVER_LETTER } from './defaultDataContent.js';
 import { SECTION_TYPE_DEFAULTS } from './defaultDataSectionTypes.js';
@@ -48,7 +48,7 @@ const HEADING_TYPES = (() => {
     'Industry Experience', 'Professional Employment', 'Employment Record', 'Work Background', 'Work Experience and Internships', 'Professional Work Experience']);
   add('skills', ['Skill Set', 'Skillset', 'Core Skills', 'Tech Stack', 'Technologies', 'Tools', 'Tools and Technologies', 'Expertise', 'Technical Expertise',
     'Professional Skills', 'Key Competencies', 'Core Competency', 'Technical Competencies', 'Technical Summary', 'Skills Summary', 'Skills and Abilities', 'Skills and Expertise',
-    'Computer Skills', 'IT Skills', 'Software Skills', 'Soft Skills', 'Hard Skills', 'Relevant Skills', 'Additional Skills', 'Other Skills']);
+    'Computer Skills', 'Skills and Interests', 'Skills and Languages', 'IT Skills', 'Software Skills', 'Soft Skills', 'Hard Skills', 'Relevant Skills', 'Additional Skills', 'Other Skills']);
   add('projects', ['Project Experience', 'Side Projects', 'Open Source Projects', 'Open Source Contributions']);
   add('awards', ['Honours', 'Honours and Awards', 'Awards and Honours', 'Awards and Achievements', 'Achievements and Awards', 'Awards and Recognition', 'Accomplishments', 'Scholarships and Awards']);
   add('languages', ['Language']);
@@ -854,7 +854,7 @@ const GENERIC_HEAD = /^(?:smart|digital|random|decision|data|tech|technology|sci
 /** A town's own role-like words ("Hilton Head Island", "Lead Hill"): not a job title in a name that ends in a place's word. */
 const PLACE_ROLE_WORD = /\b(?:head|lead|chief|mentor)\b/gi;
 /** What a contact line prints for something else than a place: a work status, a pronoun, a title's affix. */
-const NOT_A_PLACE = /\b(?:citizen|citizenship|clearance|visa|available|availability|immediately|relocat\w*|authori[sz]ed|permit|resident|pronouns?|he|she|they|him|her|them|twitter|blog|resume|cv|references?|mr|mrs|ms|dr|phd|mba|md|jr|sr)\b/i;
+const NOT_A_PLACE = /\b(?:(?:department|faculty|school|university|institute) of|citizen|citizenship|clearance|visa|available|availability|immediately|relocat\w*|authori[sz]ed|permit|resident|pronouns?|he|she|they|him|her|them|twitter|blog|resume|cv|references?|mr|mrs|ms|dr|phd|mba|md|jr|sr)\b/i;
 /** A word a contact line prints for something else than a town: a language, a work status, a profile site, a trade ("Dentist", "Electrician", "Cardiology"). */
 const NOT_A_TOWN_WORD = /^(?:bi|tri|multi)lingual$|^\p{L}*(?:ist|ology|ician|ographer)$|^(?:fluent|native|freelanc\w*|contract(?:or|ing)?|consulting|self-employed|onsite|on-site|nationwide|worldwide|global|international|anywhere|flexible|negotiable|veteran|student|graduate|undergraduate|alumn\w*|kaggle|behance|dribbble|medium|substack|youtube|instagram|facebook|mastodon|bluesky|threads|leetcode|hackerrank|codepen|gitlab|bitbucket|stackoverflow|orcid|researchgate|skype|telegram|whatsapp|discord|signal|wechat|linktree|x)$/iu;
 const BARE_TOWN = {
@@ -976,7 +976,9 @@ function contactOf(segment) {
     const rest = s.slice(based[0].length);
     if (PLACE.test(rest) || headerPlace(rest) || (BARE_TOWN.shaped(rest) && !ROLE.test(rest))) return { key: 'location', value: rest };
   }
-  if (PLACE.test(s) || headerPlace(s) || (labelled && /^(location|address|based in)/i.test(labelled[0]))) return { key: 'location', value: s };
+  // "Department of Physics, University of Bologna" is where one works, no town ("State College, PA" is one).
+  const employer = /\b(?:department|faculty|university|institute|school) of\b/i.test(s) && !labelled;
+  if ((PLACE.test(s) && !employer) || headerPlace(s) || (labelled && /^(location|address|based in)/i.test(labelled[0]))) return { key: 'location', value: s };
   return null;
 }
 
@@ -1112,7 +1114,7 @@ const isMetaLine = (text) => { const p = pieces(text); return p.length > 0 && p.
 const ROLE = /\b(engineer|developer|programmer|manager|director|lead|head|intern|analyst|designer|consultant|specialist|scientist|officer|assistant|associate|coordinator|architect|administrator|admin|president|vp|founder|co-founder|owner|teacher|professor|lecturer|researcher|nurse|technician|accountant|writer|editor|producer|representative|supervisor|executive|advisor|adviser|strategist|principal|chief|cto|ceo|cfo|coo|partner|fellow|trainee|apprentice|volunteer|tutor|mentor|chair|secretary|treasurer|clerk|agent|operator|instructor|coach|counselor|therapist|physician|attorney|paralegal|sales|marketer|recruiter|contractor|freelancer|freelance)s?\b/i;
 /** Every role word in a text, for whether each is plural (sectionLeads). */
 const ROLE_ALL = new RegExp(ROLE.source, 'gi');
-const DEGREE = /\b(b\.?\s?[ase]\.?|b\.?sc|bsc|b\.?tech|b\.?eng|beng|bba|bfa|bcom|m\.?\s?[ase]\.?|m\.?sc|msc|m\.?tech|m\.?eng|meng|mba|mfa|ph\.?\s?d|phd|doctor(?:ate)?|bachelor'?s?|master'?s?|associate'?s?|diploma|certificate|high school|a-?levels?|gcse|degree|hnd|llb|llm|md|jd)\b/i;
+const DEGREE = /\b(b\.?\s?[ase]\.?|b\.?sc|bsc|b\.?tech|b\.?eng|beng|bba|bfa|bcom|m\.?\s?[ase]\.?|m\.?sc|msc|m\.?tech|m\.?eng|meng|mba|mfa|mpa|mph|msw|mphil|dphil|pharmd|ph\.?\s?d|phd|doctor(?:ate)?|bachelor'?s?|master'?s?|associate'?s?|diploma|certificate|high school|a-?levels?|gcse|degree|hnd|llb|llm|md|jd)\b/i;
 /** A subject a degree is in, as a field of study names one: "Computer Science", "Business Administration". */
 const SUBJECT = /\b(science|sciences|engineering|studies|mathematics|maths?|statistics|economics|business|administration|finance|accounting|marketing|management|psychology|biology|chemistry|physics|history|literature|english|philosophy|law|medicine|nursing|architecture|arts?|music|informatics|communications?|journalism|politics|political|sociology|linguistics|humanities|design|geography|anthropology|development|software|web|data|computing|technology|programming|stack)\b/i;
 /** A GPA after a comma, a semicolon or in brackets, and an honour right after it: "…, GPA: 3.9/4.0, Cum Laude". */
@@ -1360,6 +1362,7 @@ function inlinePair(parts) {
   for (const m of text.matchAll(/,\s+/g)) {
     const after = m.index + m[0].length;
     if (firstWord < 0 || firstWord >= m.index || after > lastWord) continue; // one side is empty
+    if (/^(?:GS|GG|WG|NF|GM)-?\d{1,2}$/.test(text.slice(after).trim())) continue; // a federal grade, "Program Analyst, GS-13"
     if ((firstEnd <= m.index) !== (lastStart >= after)) return [text.slice(0, m.index).trim(), text.slice(after).trim()];
   }
   return parts;
@@ -1587,7 +1590,7 @@ function entryOf(type, header, body, aside = () => {}, roleLeads = type === 'vol
       const left = [];
       for (const part of h.parts.slice(1)) {
         if (!fields.url && WEB.test(part)) fields.url = part;
-        else if (!fields.technologies) fields.technologies = part;
+        else if (!fields.technologies && !isRemark(part)) fields.technologies = part;
         else left.push(part);
       }
       return itemOf(type, { ...fields, ...dates, description: description(left) });
@@ -1690,7 +1693,7 @@ function joinWrappedEmployers(lines) {
  * or a list starts the next one.
  */
 function entriesOf(type, lines, aside) {
-  if (type === 'experience') lines = joinWrappedEmployers(namedJobs(employmentTypes(lines)));
+  if (type === 'experience') lines = joinWrappedEmployers(namedJobs(employmentTypes(datesThenText(lines))));
   if (type === 'projects') lines = lines.map((l) => ({ ...l, text: l.text.replace(/^description\s*:\s*(?=\S)/i, '') }));
   if (type === 'education') lines = degreeFromSchool(lines);
   if (type === 'certifications') lines = certificateTails(lines);
@@ -2146,9 +2149,11 @@ function entriesOf(type, lines, aside) {
     // No dates and no entry titles: an entry per line after a gap or a list (one line each for a
     // certificate or an award); a custom section's text stays one entry, as written.
     if (type === 'custom') return preamble.length ? [itemOf('custom', { description: richText(preamble) })] : [];
+    // Projects a line each, "tapir (https://…) - A parser in Rust": each is one.
+    const listed = type === 'projects' && preamble.length > 1 && preamble.every((l) => !l.bullet && NAME_DASH.test(l.text));
     for (const L of preamble) {
       const prev = cur?.body.length ? cur.body[cur.body.length - 1] : cur?.header[cur.header.length - 1];
-      const starts = !L.bullet && (!cur || L.gap || prev?.bullet || type === 'certifications' || type === 'awards' || projectOver(L));
+      const starts = !L.bullet && (!cur || L.gap || prev?.bullet || type === 'certifications' || type === 'awards' || listed || projectOver(L));
       if (starts) start([L]);
       else if (type === 'projects' && cur && !cur.body.length && ((cur.header.length === 1 && isProjectLine(L)) || isMetaLine(L.text))) cur.header.push(L);
       else if (cur) cur.body.push(L);
@@ -2462,7 +2467,8 @@ export function resumeFromText(input) {
       // it; another such title is one with a blank line under it (or nothing).
       else if (seen && l.gap && titleCase(text) && SECTION_WORD.test(text) && !ROLE.test(text) && !SUBHEADING.test(text)
         && !/\d/.test(text) && text.split(/\s+/).length <= 5 && (/experiences?$/i.test(text) || !lines[i + 1] || lines[i + 1].gap)) type = 'custom';
-      else if (seen && isCaps(text) && !capsEntry(l, i) && !/\d/.test(text) && text.replace(/[^\p{L}]/gu, '').length >= 4 && text.split(/\s+/).length <= 5 && !BARE_LABEL.test(text)) type = 'custom';
+      // First in the file too where it is named as one is, after a blank line: "RESEARCH EXPERIENCE" went into the summary.
+      else if ((seen || (l.gap && SECTION_WORD.test(text))) && isCaps(text) && !capsEntry(l, i) && !/\d/.test(text) && text.replace(/[^\p{L}]/gu, '').length >= 4 && text.split(/\s+/).length <= 5 && !BARE_LABEL.test(text)) type = 'custom';
       if (!type && isCaps(text) && capsEntry(l, i)) capsOver = true;
     }
     if (type) { headingAt.set(i, { type, title: text }); seen = true; inEntry = false; within = type; capsOver = false; }
@@ -2575,6 +2581,12 @@ export function resumeFromText(input) {
     if (t && headerPieces(t.text).length === 1 && (!contact || role) && !notTitle && !run && t.text.length <= 80 && !/[.!?]$/.test(t.text)) {
       personal.title = t.text;
       rest.shift();
+    } else if (t && headerPieces(t.text).length > 1 && ROLE.test(headerPieces(t.text)[0]) && !isContact(headerPieces(t.text)[0])
+      && headerPieces(t.text).slice(1).some(isContact)) {
+      // "Full Stack Developer | Berlin | tom@example.dev": the headline leads the contact line.
+      const [headline, ...contacts] = headerPieces(t.text);
+      personal.title = headline;
+      rest[0] = { ...t, text: contacts.join('\t') };
     } else if (run && !isContact(run[0])) {
       // A town first ("Walnut Creek — jane@x.com") is the location, no title: the line stays whole for
       // takeContacts. The field after it that is neither a contact nor a town ("Walnut Creek — Senior

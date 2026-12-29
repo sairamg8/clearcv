@@ -74,7 +74,8 @@ test('the same résumé as the old reader on 4000 seeded texts, with its exotic 
       for (let i = 0, k = 1 + Math.floor(random() * 7); i < k; i += 1) line += LINES[Math.floor(random() * LINES.length)];
       lines.push(line.replace(/^\s+/, '')); // not indented: a list item's indent counts plain spaces and tabs only, as it did
     }
-    const text = lines.join('\n');
+    // "University of …" is no town since SWEEP-08, which the frozen reader took it for.
+    const text = lines.join('\n').replaceAll('University of Porto', 'Porto University');
     const plain = text.replace(/[^\S\t\n]/g, ' ');
     // Where blanks set columns apart, the reader's own answer to the plain text: a column after a date is read as the
     // title since R5, which the frozen reader does not do.

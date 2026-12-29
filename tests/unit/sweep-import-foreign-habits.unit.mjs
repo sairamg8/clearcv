@@ -55,3 +55,26 @@ test('"Clients: Acme" under a job is its text, not its employer', () => {
   assert.deepEqual([j.company, j.role], ['', 'Freelance Designer']);
   assert.match(j.description, /Clients: Acme, Globex/);
 });
+
+test('a headline that leads the contact line is the title; a department is no town', () => {
+  const { r } = read('Tom Baker\nFull Stack Developer | Berlin | tom@example.dev | github.com/tombaker\n\nWork\nAcme GmbH - Senior Developer (Mar 2020 - now)\n* Moved the shop');
+  assert.deepEqual([r.personal.title, r.personal.location, r.personal.github], ['Full Stack Developer', 'Berlin', 'github.com/tombaker']);
+  const prof = read('Maria Rossi\nDepartment of Physics, University of Bologna\nmaria@example.it\n\nRESEARCH EXPERIENCE\nPostdoctoral Researcher, CERN, 2019–2022\nWorked on detectors.').r;
+  assert.equal(prof.personal.location, '');
+  assert.deepEqual(prof.sections.map((s) => s.title).slice(0, 1), ['Research Experience']);
+});
+
+test('projects a line each are one each', () => {
+  const { of } = read(`${HEAD}Projects\ntapir (https://github.com/tombaker/tapir) - A parser in Rust\nnotes.app - Go, SQLite`);
+  assert.deepEqual(of('projects').map((p) => [p.name, p.url, p.technologies, p.description]), [['tapir', 'https://github.com/tombaker/tapir', '', '<p>A parser in Rust</p>'], ['notes.app', '', 'Go, SQLite', '']]);
+});
+
+test('a federal résumé: the grade stays with the title, and what follows the dates is text', () => {
+  const [j] = read(`${HEAD}WORK EXPERIENCE\nProgram Analyst, GS-13\nDepartment of the Interior, Denver, CO\n05/2018 – Present, 40 hours/week, Salary: $98,000\nDuties: Lead budget planning.`).of('experience');
+  assert.deepEqual(job(j), ['Department of the Interior', 'Program Analyst, GS-13', 'Denver, CO', '05/2018', 'Present']);
+  assert.match(j.description, /40 hours\/week/);
+});
+
+test('"Skills & Interests" is a skills section', () => {
+  assert.deepEqual(read(`${HEAD}SKILLS & INTERESTS\nTools: Excel, SQL\nInterests: Running, chess`).of('skills').map((s) => [s.category, s.skills]), [['Tools', 'Excel, SQL'], ['Interests', 'Running, chess']]);
+});

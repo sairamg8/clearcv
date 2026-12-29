@@ -113,7 +113,8 @@ test('the same résumé as the old reader on 1500 seeded Markdown résumés', ()
       for (let i = 0, k = 1 + Math.floor(random() * 6); i < k; i += 1) line += LINES[Math.floor(random() * LINES.length)] + (random() < 0.4 ? ' ' : '');
       lines.push(line);
     }
-    const md = lines.join('\n');
+    // "University of …" is no town since SWEEP-08, which the frozen reader took it for.
+    const md = lines.join('\n').replaceAll('University of Porto', 'Porto University');
     assert.equal(bare(resumeFromText(markdownLines(md))), bare(before.resumeFromText(columns(before.markdownLines(md)))), JSON.stringify(md));
   }
 });

@@ -56,6 +56,21 @@ export function employmentTypes(lines) {
   return out;
 }
 
+/** "05/2018 – Present, 40 hours/week, Salary: $98,000", a federal résumé's: the dates, then what follows them as text under them. */
+export function datesThenText(lines) {
+  return lines.flatMap((l) => {
+    const at = LIST_MARK.test(l.text) || l.text.includes('\t') ? -1 : l.text.indexOf(', ');
+    const range = at > 0 && at < 40 ? readDateRange(l.text.slice(0, at)) : null;
+    if (!range || !(range.end || range.current)) return [l];
+    return [{ ...l, text: l.text.slice(0, at) }, { text: l.text.slice(at + 2), depth: 0, gap: false }];
+  });
+}
+
+/** A project's name and what it is, on one line: "notes.app - Offline notes, 2k users". */
+export const NAME_DASH = /^\S.{0,39}?(?:\s+\((?:https?:\/\/|www\.)[^)\s]+\))?\s+[-–—]\s+\S/;
+/** Words that say what a project is, no list of its technologies: "A parser in Rust". */
+export const isRemark = (text) => !text.includes(',') && text.split(/\s+/).length >= 4 && text.split(/\s+/).filter((w) => /^\p{Ll}+$/u.test(w)).length >= 2;
+
 const FROM_SCHOOL = /^(.{1,80}?)\s+from\s+(.{3,100}?)(?:\s+with\s+(?:an?\s+)?([\d.]+\s*(?:%|c?gpa|\/\s*\d+)?(?:\s*c?gpa)?))?(?:,?\s+in\s+((?:19|20)\d{2}))?\.?$/i;
 
 /** "B.Tech (Computer Science) from ABC Institute, Pune with 78% in 2023" as the school, the degree, the year and the grade. */
