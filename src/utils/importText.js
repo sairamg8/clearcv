@@ -1625,6 +1625,19 @@ function entryOf(type, header, body, aside = () => {}, roleLeads = type === 'vol
   }
 }
 
+/**
+ * A project's line under its name, as the PDF and Word print it: "Go, React · https://…", its technologies or its
+ * address alone. It went into the description. A list of names ("Rust, Kafka", "Node.js, d3.js"), no sentence.
+ */
+const TECH_NAME = /^(?:[\p{Lu}\d.]|\S*[.+#])/u;
+function isProjectLine(n) {
+  if (!n || n.bullet || n.gap || n.date || n.hint === 'entry' || n.text.length > 200 || /[.!?:;,]$/.test(n.text)) return false;
+  const ps = pieces(n.text);
+  if (ps.length <= 2 && (ADDRESS.test(ps.at(-1)) || (WEB.test(ps.at(-1)) && (ps.length === 2 || ps.at(-1).includes('/'))))) return true;
+  const names = ps.length === 1 ? ps[0].split(/,\s*/) : [];
+  return names.length > 1 && names.every((t) => t.length <= 30 && t.split(/\s+/).length <= 3 && TECH_NAME.test(t));
+}
+
 const EMPLOYER_LABEL = /^(?:company(?: name)?|organi[sz]ation|employer)\s*:\s*(?=\S)/i;
 const ROLE_LABEL = /^(?:job title|title|role|position|designation)\s*:\s*(?=\S)/i;
 
@@ -1866,7 +1879,13 @@ function entriesOf(type, lines, aside) {
   // No title but a sentence: three words or more in lower case that are no "of", "the"… (bracketed
   // words aside: "Resume Builder (react, node)").
   const sentence = (text) => text.replace(/\([^)]*\)/g, ' ').split(/\s+/).filter((w) => /^\p{Ll}/u.test(w) && !SMALL.has(w)).length >= 3;
+  // A project's name over its technologies or address, where nothing parts it from the project above but that
+  // one's last line (a list item or a full sentence): Compact and Academic set their entries that close.
+  const projectOver = (L) => type === 'projects' && !L.bullet && !L.date && !L.hint && !L.gap && L.index > 0 && isProjectLine(info[L.index + 1])
+    && (info[L.index - 1].bullet || /[.!?]$/.test(info[L.index - 1].text)) && L.text.length <= 100 && !/[.!?:;,]$/.test(L.text)
+    && !isMetaLine(L.text) && !isProjectLine(L) && !sentence(L.text) && !SUBHEADING.test(L.text);
   const undatedEntry = (L) => {
+    if (datedSection && projectOver(L)) return true;
     if (!datedSection || L.bullet || L.date || L.hint || (!L.gap && L.index > 0)) return false;
     if (L.text.length > 100 || /[.!?:;,]$/.test(L.text) || isMetaLine(L.text) || sentence(L.text)) return false;
     const block = [];
@@ -1875,7 +1894,7 @@ function entriesOf(type, lines, aside) {
       block.push(info[k]);
     }
     // A sentence run on to the next line ("…, cutting deploy" over "time by 80%"): a paragraph.
-    if (block[0] && !block[0].bullet && /^\p{Ll}/u.test(block[0].text)) return false;
+    if (block[0] && !block[0].bullet && /^\p{Ll}/u.test(block[0].text) && !(type === 'projects' && isProjectLine(block[0]))) return false;
     // Right after a dated entry with nothing under it yet — its title, a blank line, then this — the
     // block is that entry's text ("Relevant Coursework" over its list, a paragraph), as it was before:
     // unless it is a line alone (with its named fields: the ATS text's next entry, after one with no
@@ -1911,6 +1930,7 @@ function entriesOf(type, lines, aside) {
       // they went into its description, which a certificate never shows.
       const header = [L];
       i += 1;
+      if (type === 'projects' && isProjectLine(info[i])) header.push(info[i++]);
       while (i < info.length && !info[i].bullet && !info[i].gap && isMetaLine(info[i].text)) header.push(info[i++]);
       start(header);
       continue;
@@ -2004,7 +2024,9 @@ function entriesOf(type, lines, aside) {
         } else {
           lengthGroup = null;
           let next = L;
-          while (header.length < (type === 'education' ? 5 : 3) && body.length) {
+          // A school's GPA is a line of its own over the dates there too: it is one more, not in place of the degree.
+          const most = type !== 'education' ? 3 : body.slice(-5).some((n) => isMetaLine(n.text)) ? 6 : 5;
+          while (header.length < most && body.length) {
             const prev = body[body.length - 1];
             if (prev.bullet || prev.index !== next.index - 1 || next.gap || prev.date) break;
             header.unshift(body.pop());
@@ -2093,6 +2115,7 @@ function entriesOf(type, lines, aside) {
         if (!n.bullet && (!n.gap || spaced) && !n.date && n.hint !== 'entry' && n.text.length <= 100 && !/[.!?]$/.test(n.text)
           && !titleOfNext(L, n) && !(schoolOver(L) && !(pieces(n.text).length === 1 && PLACE.test(n.text)))) { header.push(n); i += 1; }
       }
+      if (type === 'projects' && isProjectLine(info[i])) header.push(info[i++]);
       while (i < info.length && !info[i].bullet && !info[i].gap && isMetaLine(info[i].text)) header.push(info[i++]);
       if (type === 'experience' && !L.date.first) group = roleOfGroup(header, group);
       // Nothing under it but its named fields ("GPA: 3.9"), and its title over it (titleOver). Before,
@@ -2119,8 +2142,9 @@ function entriesOf(type, lines, aside) {
     if (type === 'custom') return preamble.length ? [itemOf('custom', { description: richText(preamble) })] : [];
     for (const L of preamble) {
       const prev = cur?.body.length ? cur.body[cur.body.length - 1] : cur?.header[cur.header.length - 1];
-      const starts = !L.bullet && (!cur || L.gap || prev?.bullet || type === 'certifications' || type === 'awards');
+      const starts = !L.bullet && (!cur || L.gap || prev?.bullet || type === 'certifications' || type === 'awards' || projectOver(L));
       if (starts) start([L]);
+      else if (type === 'projects' && cur && !cur.body.length && ((cur.header.length === 1 && isProjectLine(L)) || isMetaLine(L.text))) cur.header.push(L);
       else if (cur) cur.body.push(L);
       else start([{ ...L, text: L.text.replace(BULLET, '') }]);
     }
