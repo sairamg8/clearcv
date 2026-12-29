@@ -434,10 +434,8 @@ const BLOCKS = new Set([...STATEMENTS, 'UL', 'OL']);
  */
 export function textCaret(el) {
   const sel = window.getSelection?.();
-  const texts = () => {
-    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const out = [];
-    while (walk.nextNode()) out.push(walk.currentNode);
+  const texts = (node = el, out = []) => {
+    for (const child of node.childNodes) if (child.nodeType === 3) out.push(child); else texts(child, out);
     return out;
   };
   const place = (node, offset) => {
@@ -456,7 +454,7 @@ export function textCaret(el) {
       }
       return null;
     });
-    if (!found.includes(null)) sel.setBaseAndExtent(...found[0], ...found[1]);
+    if (!found.includes(null)) sel.setBaseAndExtent?.(...found[0], ...found[1]);
   };
 }
 
