@@ -48,6 +48,9 @@ export function dueBucket(due, today) {
   return due <= addDays(today, 7) ? 'week' : 'later';
 }
 
+/** Text as a search compares it, as the Job Tracker's (jobQuery): lower case, accents aside ('Zürich' finds 'zurich'). */
+const foldText = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 const anyOf = (list) => Array.isArray(list) && list.length > 0;
 
 /**
@@ -67,7 +70,7 @@ export function liveFilters(board, filters = {}) {
 
 /**
  * The issues of `board` (or the given `issues`) that match the filter bar, in rank order:
- *   text       over the key ('life-12'), the title and the description as plain text, case aside
+ *   text       every word of it in the key ('life-12'), the title or the description as plain text, case and accents aside
  *   types / priorities / labelIds   any of them (empty: all); labelIds — an issue with any of them
  *   epicIds    children of any of these epics; 'none' for issues in no epic
  *   due        'overdue' (open and past due), 'today', 'week' (today to 7 days on), 'none'
@@ -76,7 +79,7 @@ export function liveFilters(board, filters = {}) {
 export function filterIssues(board, raw = {}, { now = Date.now(), issues = board.issues } = {}) {
   const filters = liveFilters(board, raw); // an epic or label since deleted filters nothing
   const today = todayISO(now);
-  const q = typeof filters.text === 'string' ? filters.text.trim().toLowerCase() : '';
+  const words = typeof filters.text === 'string' ? foldText(filters.text).split(/\s+/).filter(Boolean) : [];
   return issues.filter((i) => {
     if (filters.onlyOpen && isIssueDone(board, i)) return false;
     if (anyOf(filters.types) && !filters.types.includes(i.type)) return false;
@@ -90,9 +93,9 @@ export function filterIssues(board, raw = {}, { now = Date.now(), issues = board
       if (filters.due === 'week' && bucket !== 'today' && bucket !== 'week') return false;
       if (filters.due === 'none' && bucket !== 'none') return false;
     }
-    if (!q) return true;
-    return issueKey(board, i).toLowerCase().includes(q) || i.title.toLowerCase().includes(q)
-      || richTextToPlain(i.description || '').toLowerCase().includes(q);
+    if (!words.length) return true;
+    const text = foldText([issueKey(board, i), i.title, richTextToPlain(i.description || '')].join('\n'));
+    return words.every((w) => text.includes(w));
   });
 }
 
