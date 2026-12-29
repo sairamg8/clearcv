@@ -334,7 +334,7 @@ export function descriptionToParagraphs(html, base = { size: 20, color: '374151'
  * title's text, where a parser reads it as part of the job title or the company (ATS-1), as the PDF
  * keeps it a field of its own.
  */
-export function dateRightPara(leftChildren, rightText, { color: colorHex, centered = false, size = 20, place = null, tab, under = [], sep = null }) {
+export function dateRightPara(leftChildren, rightText, { color: colorHex, centered = false, size = 20, place = null, tab, under = [], sep = null, beside = false }) {
   const left = leftChildren.filter(Boolean);
   const sub = under.filter(Boolean);
   const date = rightText ? [new TextRun({ text: String(rightText), color: colorHex, size })] : [];
@@ -350,9 +350,11 @@ export function dateRightPara(leftChildren, rightText, { color: colorHex, center
       : [left, date];
     return new Paragraph({ children: lines([...titled, sub, where]), keepNext: true, ...centredIf(true) });
   }
-  const tabbed = (runs) => (runs.length ? [new TextRun({ text: '\t' }), ...runs] : []);
+  // `beside` (Design → Dates → Place): after a "|" on the text's own line, as the PDF's EndRow prints it.
+  const apart = (line) => (beside ? line.length ? [normal(' | ', { size, color: colorHex })] : [] : [new TextRun({ text: '\t' })]);
+  const tabbed = (runs, line) => (runs.length ? [...apart(line), ...runs] : []);
   return new Paragraph({
-    children: lines([[...left, ...tabbed(date)], [...sub, ...tabbed(where)]]),
+    children: lines([[...left, ...tabbed(date, left)], [...sub, ...tabbed(where, sub)]]),
     tabStops: [{ type: TabStopType.RIGHT, position: tab }],
     keepNext: true,
   });

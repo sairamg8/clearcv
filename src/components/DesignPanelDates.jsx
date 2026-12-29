@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { DesignSection } from '@/components/DesignPanelShared';
+import { datesBeside } from '@/utils/datePlacement';
 import { DATE_FORMATS, DEFAULT_DATE_FORMAT, dateFormatOf, formatDate } from '@/utils/dates';
 
 /** The date each choice is shown on, as the picker stores one. */
@@ -33,6 +34,21 @@ export function DatesSection({ settings, updateSetting, onReset }) {
       </div>
       <p className="text-[11px] text-cv-faint leading-relaxed">
         Every date on the résumé, and the cover letter&apos;s date. Text that is not a month and year, like &ldquo;Summer 2020&rdquo;, prints as typed.
+      </p>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={`${id}-place`} className="text-xs text-cv-muted">Dates and places</label>
+        <select
+          id={`${id}-place`}
+          value={datesBeside(settings) ? 'beside' : 'right'}
+          onChange={e => updateSetting('datePlacement', e.target.value)}
+          className="px-2 py-1.5 text-xs pointer-coarse:text-base border border-cv-hairline rounded-cv-control focus:outline-none focus:ring-2 focus:ring-cv-brand bg-cv-surface"
+        >
+          <option value="right">At the right edge</option>
+          <option value="beside">Beside the title (ATS)</option>
+        </select>
+      </div>
+      <p className="text-[11px] text-cv-faint leading-relaxed">
+        Beside the title, every résumé reader we test keeps each date with its own job.
       </p>
     </DesignSection>
   );

@@ -1,7 +1,7 @@
-import { useContext } from 'react';
+import { cloneElement, useContext } from 'react';
 import { View } from '@react-pdf/renderer';
 import { Text } from './PdfText';
-import { ColumnRoom } from './roomContext';
+import { ColumnRoom, DatesBeside } from './roomContext';
 import { tint, textShades } from './pdfColors';
 import { lineBox, textWidth, widestWord, wrappedLines } from './pdfMeasure';
 import { headerTemplateId } from '@/constants/templates';
@@ -90,12 +90,28 @@ export const wordRoom = (...parts) => Math.max(0, ...parts.map(([text, style, ta
  * narrower than it drew the word over the date beside it (R3-002: "Ledgerline" in a 2-column
  * Sidebar card). The left side keeps that width, and the fields wrap onto a line of their own under
  * it, at its right end, when both do not fit; when they do, the row prints as it always has.
+ *
+ * With Design → Dates → Place "beside" (DatesBeside) the field follows the text after a "|", BESIDE_PT from each:
+ * closer than two of the narrowest letters, so pdfminer reads one line. Both wrap as wholes.
  */
+const BESIDE_PT = 2.5;
 export function EndRow({ left, leftMin = 0, children }) {
   // In a column or a Grids cell (ColumnRoom) a word wider than the whole cell is broken to fit it
   // (PdfText), so the left side never needs more than the cell: its minimum is capped there. A word of
   // 29 letters in a 3-column cell kept the left side 161 pt wide, out of its cell (H3-459).
   const room = useContext(ColumnRoom);
+  const beside = useContext(DatesBeside);
+  if (beside && children) {
+    if (!left) return cloneElement(children, { style: { ...children.props.style, marginLeft: 0, alignSelf: 'flex-start' } });
+    const style = { ...children.props.style, marginLeft: BESIDE_PT, alignSelf: 'flex-end' };
+    return (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        {left}
+        <Text style={style}>|</Text>
+        {cloneElement(children, { style })}
+      </View>
+    );
+  }
   const min = room?.width > 0 ? Math.min(leftMin, room.width - WORD_SLACK) : leftMin;
   const wraps = min > 0;
   return (

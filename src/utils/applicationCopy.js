@@ -151,8 +151,9 @@ export function applicationCopy(r, { workday = false } = {}) {
   const preset = { templatePreset: ATS_PROFESSIONAL };
   // plainText: no link targets in the PDF, which Workday pastes into the page's last job, and no "Name · Page 2", which
   // SmartRecruiters pastes into the job that crosses the page; typed bullets in Word.
+  // Dates at the right margin: every live trial read them there.
   // Contacts share a line: on a line of its own, SmartRecruiters missed the city.
-  const settings = { ...defaultSettings('classic', preset), ...preset, contactLayout: 'justify', keepJobTogether: true, plainText: true };
+  const settings = { ...defaultSettings('classic', preset), ...preset, contactLayout: 'justify', keepJobTogether: true, plainText: true, datePlacement: 'right' };
   if (r.settings?.pageSize) settings.pageSize = r.settings.pageSize;
   if (workday) settings.workday = true;
   const personal = { ...wholeAddresses(r.personal), photo: null };

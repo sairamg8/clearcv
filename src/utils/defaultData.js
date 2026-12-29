@@ -25,6 +25,8 @@ export const ATS_DEFAULTS = {
   sectionTitleCase: 'upper',
   /** Design → Date format (src/utils/dates.js): As entered prints every date as stored, as before PAR-06. */
   dateFormat: DEFAULT_DATE_FORMAT,
+  /** Design → Dates → Place: 'right', 'beside', or '' for the look's own (utils/datePlacement.js). */
+  datePlacement: '',
   /** Design → Lists (src/utils/richText.js): Bullet prints '•', '–', '·' by depth, as every résumé storing no style (R2-147). */
   bulletStyle: DEFAULT_BULLET_STYLE,
   /** Design → Links (src/utils/linkStyle.js): Plain prints a link as the text around it, as every résumé storing no style (R2-147). */

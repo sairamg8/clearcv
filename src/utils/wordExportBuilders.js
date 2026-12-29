@@ -114,7 +114,7 @@ function entries(section, look, build, items = shown(section)) {
 const place = (text, look, italics = look.italicSub) => (text ? { text, color: look.ink.place, size: look.place, italics } : null);
 
 /** An entry's title line (dateRightPara) with its `date` in `dateHex`, at the look's right tab; `under` the line under it. */
-const titleLine = (left, date, dateHex, centered, look, where = null, under = []) => dateRightPara(left, date, { color: dateHex, centered, size: look.date, place: where, tab: look.tab, under });
+const titleLine = (left, date, dateHex, centered, look, where = null, under = []) => dateRightPara(left, date, { color: dateHex, centered, size: look.date, place: where, tab: look.tab, under, beside: look.beside });
 
 /**
  * titleLine as the PDF's ItemHeader and Projects print it: centred, the date on the title's line
@@ -122,7 +122,7 @@ const titleLine = (left, date, dateHex, centered, look, where = null, under = []
  * as a centred certification's. Not on the Timeline: its rail (TimelineHead) prints the date on a
  * line of its own, above the title, never joined to it, so the date keeps its own line there.
  */
-const headLine = (left, date, dateHex, centered, look, where = null, under = []) => dateRightPara(left, date, { color: dateHex, centered, size: look.date, place: where, tab: look.tab, under, sep: look.template === 'timeline' ? null : look.ink.muted });
+const headLine = (left, date, dateHex, centered, look, where = null, under = []) => dateRightPara(left, date, { color: dateHex, centered, size: look.date, place: where, tab: look.tab, under, sep: look.template === 'timeline' ? null : look.ink.muted, beside: look.beside });
 
 /**
  * An entry's first field, bold in the Text colour at Entry Header, and its second in the PDF's

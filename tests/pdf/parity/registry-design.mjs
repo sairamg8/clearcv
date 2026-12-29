@@ -421,6 +421,15 @@ export const DESIGN = {
       return out;
     }),
   },
+  'setting.datePlacement': {
+    family: 'dates',
+    // The first entry's date starts further left beside its title than at the right margin.
+    check: ({ runs }) => {
+      const at = (value) => { const r = runs.find((x) => valueOf(x, 'setting.datePlacement') === value); return r && item(r.snap, '2021')?.x; };
+      const [beside, right] = [at('beside'), at('right')];
+      return beside == null || right == null || beside < right - 20 ? [] : [`beside prints the date at ${beside}, right at ${right}`];
+    },
+  },
   'setting.dateFormat': {
     family: 'dates',
     check: ({ runs }) => runs.flatMap((r) => {
