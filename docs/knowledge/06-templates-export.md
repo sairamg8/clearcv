@@ -1,6 +1,6 @@
 # 06 — Templates and Export
 
-See the [Workday and career portal audit](../ats/README.md) for recommended export settings,
+See the [live career portal results](../ats/live-portal-results.md) for recommended export settings,
 field comparisons across PDF, DOCX and ATS text, and the remaining portal verification work.
 
 ## Templates
