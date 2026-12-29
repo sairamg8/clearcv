@@ -23,7 +23,7 @@ it('a long company, role, place and résumé name are held to a width, whole in 
       const holders = page.all().filter((el) => el.textContent === value);
       const cut = holders.find((el) => tokens(el).some((t) => t.startsWith('max-w-')));
       assert.ok(cut, `${value.at(-1)}: something in its cell has a max width`);
-      assert.ok(tokens(cut).includes('truncate') || (tokens(cut).includes('line-clamp-2') && tokens(cut).includes('break-words')), tokens(cut).join(' '));
+      assert.ok(tokens(cut).includes('truncate') || (tokens(cut).includes('line-clamp-4') && tokens(cut).includes('break-words')), tokens(cut).join(' '));
       assert.ok(holders.some((el) => el.getAttribute('title') === value), `${value.at(-1)}: the whole text on hover`);
     }
   } finally { await page.view.unmount(); }

@@ -36,10 +36,10 @@ const COLS = [
 const PINNED = 'sm:sticky sm:right-0 sm:bg-cv-surface px-2';
 
 /**
- * A company, a role or a place in its cell: two lines at most, a long word broken, at the width set beside it. A pasted
+ * A company, a role or a place in its cell: four lines at most (a usual role takes three in a narrow window), a long word broken, at the width set beside it. A pasted
  * line stretched its column until every other one was out of sight, and its row to half the window.
  */
-const CUT = 'line-clamp-2 break-words';
+const CUT = 'line-clamp-4 break-words';
 
 /** A sort saved earlier in the tab is restored only while it names the default or a column still here. */
 const validSort = s => Boolean(s) && (s.key === DEFAULT_SORT.key || COLS.some(c => c.key === s.key)) && (s.dir === 'asc' || s.dir === 'desc');
