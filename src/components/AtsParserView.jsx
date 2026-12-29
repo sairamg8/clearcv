@@ -44,6 +44,7 @@ const JOB_FIELDS = [['title', 'Title'], ['company', 'Company'], ['dates', 'Dates
 /** How each outcome of jobFields shows: its mark, colour and what it means. */
 const FIELD_LOOK = {
   own: { Icon: CheckCircle2, tone: 'text-cv-good bg-cv-good-soft border-cv-good', says: 'a field of its own: a parser can file it' },
+  marked: { Icon: CheckCircle2, tone: 'text-cv-good bg-cv-good-soft border-cv-good', says: 'beside another field, with a bar or a label between them: a parser can tell where it ends' },
   joined: { Icon: AlertTriangle, tone: 'text-cv-warn bg-cv-warn-soft border-cv-warn', says: 'on one run with other text: a parser has to split it out' },
   missing: { Icon: XCircle, tone: 'text-cv-bad bg-cv-bad-soft border-cv-bad', says: 'not on one line as it is typed: a long one breaks over two, and a parser may file half of it' },
 };
@@ -113,7 +114,7 @@ export function AtsParserView({ resume, columnsWarned = false }) {
   const text = parserText(read.pages);
   // The jobs of the résumé that was read, not of one typed since: the check is of that PDF's text.
   const jobs = read.pages ? printedJobs(read.of) : [];
-  const checks = read.pages ? jobFields(read.pages, jobs) : [];
+  const checks = read.pages ? jobFields(read.pages, jobs, { marks: true }) : [];
 
   function handleCopy() {
     copyText(text).then(() => 'done', () => 'failed').then((outcome) => {
