@@ -10,6 +10,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readDateRange, resumeFromText } from '../../src/utils/importText.js';
 import * as before from '../fixtures/typing-freeze-reference/importText.mjs';
+import { blankColumns } from '../../src/utils/importForeign.js';
+
+// Blanks that set columns apart are tabs since SWEEP-08 (blankColumns): the old reader is given them so, and must agree on everything else.
+const columns = (text) => text.split('\n').map(blankColumns).join('\n');
 
 const LIMIT_MS = 1000;
 function timed(fn) {
@@ -76,6 +80,6 @@ test('the same résumé as the old reader on 6000 seeded text résumés', () => 
       lines.push(line);
     }
     const text = lines.join('\n');
-    assert.equal(bare(resumeFromText(text)), bare(before.resumeFromText(text)), JSON.stringify(text));
+    assert.equal(bare(resumeFromText(text)), bare(before.resumeFromText(columns(text))), JSON.stringify(text));
   }
 });

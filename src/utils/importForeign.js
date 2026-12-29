@@ -1,0 +1,79 @@
+// Habits of résumés made elsewhere, turned into the lines the text import (importText.js) reads: columns set apart
+// with blanks, a "Name:" label, an employment type on a line of its own, "B.Tech from … with 78% in 2023". Plain text
+// in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
+import { readDateRange } from './importText.js';
+
+const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
+
+/**
+ * A line whose columns are set apart with blanks — "Charge Nurse, ICU          June 2019 – Present", "03/2020 – present
+ * Product Manager, Zeta" — with a tab at each, as a PDF's or Word's columns come. The blanks were taken for one, and the
+ * date was no longer the line's own. Not in a list item, nor after a label's colon, nor in justified text (many such gaps).
+ */
+export function blankColumns(text) {
+  if (!/\S {2}/.test(text) || LIST_MARK.test(text)) return text;
+  const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(text);
+  const line = led && readDateRange(led[1]) ? `${led[1]}\t${text.slice(led[0].length)}` : text;
+  const gaps = line.match(/[^\s:] {3,}(?=\S)/g) || [];
+  return gaps.length && gaps.length <= 3 ? line.replace(/([^\s:]) {3,}(?=\S)/g, '$1\t') : line;
+}
+
+const NAME_LABEL = /^(?:full\s+)?name\s*[:\t]\s*(?=\S)/i;
+const ABOVE_NAME = /^(?:personal\s+(?:details|information|data|profile)|contact(?:\s+(?:details|information))?|bio-?\s*data)\s*:?$/i;
+
+/** The header with a labelled name first and unlabelled: "Personal details" over "Name: Anna Schmidt" named the résumé "Personal details". */
+export function labelledName(lines) {
+  const at = lines.slice(0, 5).findIndex((l) => NAME_LABEL.test(l.text));
+  if (at < 0 || !lines.slice(0, at).every((l) => ABOVE_NAME.test(l.text.trim()))) return lines;
+  return [{ ...lines[at], text: lines[at].text.replace(NAME_LABEL, '') }, ...lines.slice(at + 1)];
+}
+
+/** "References available upon request": a remark, no entry's line. */
+export const REFERENCES_REMARK = /^references?\s+(?:(?:are|will\s+be)\s+)?(?:available|provided|furnished)\b.{0,30}\brequest\.?$/i;
+
+const EMPLOYMENT = '(?:full|part)[- ]time|contract|internship|freelance|self-employed|permanent|temporary|seasonal|apprenticeship';
+const PLACE_LINE = /^(?:remote|hybrid|\p{Lu}[\p{L} .'’-]{1,30}(?:,\s*\p{Lu}[\p{L} .'’-]{1,30}){1,2})$/iu;
+const EMPLOYMENT_LINE = new RegExp(`^(?:${EMPLOYMENT})$`, 'i');
+const EMPLOYMENT_END = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})$`, 'i');
+
+/**
+ * A job's lines with its employment type ("Full-time", LinkedIn's) under its dated line, where it is text: over it, or
+ * after the employer ("Bluebird · Full-time"), it was read as the employer.
+ */
+export function employmentTypes(lines) {
+  const out = [];
+  let held = null;
+  const dated = (l) => l.text.split('\t').some((p) => readDateRange(p.trim()));
+  for (const [i, l] of lines.entries()) {
+    if (EMPLOYMENT_LINE.test(l.text)) { if (out.length && dated(out.at(-1))) out.push(l); else held = { ...l, gap: false }; continue; }
+    const end = EMPLOYMENT_END.exec(l.text);
+    if (end) held = { text: end[1], depth: 0, gap: false };
+    out.push(end ? { ...l, text: l.text.slice(0, end.index) } : l);
+    // The job's place, on the line under its dates, stays right under them.
+    if (held && !end && (dated(l) ? !PLACE_LINE.test(lines[i + 1]?.text ?? '') : dated(lines[i - 1] ?? { text: '' }))) { out.push(held); held = null; }
+  }
+  if (held) out.push(held);
+  return out;
+}
+
+const FROM_SCHOOL = /^(.{1,80}?)\s+from\s+(.{3,100}?)(?:\s+with\s+(?:an?\s+)?([\d.]+\s*(?:%|c?gpa|\/\s*\d+)?(?:\s*c?gpa)?))?(?:,?\s+in\s+((?:19|20)\d{2}))?\.?$/i;
+
+/** "B.Tech (Computer Science) from ABC Institute, Pune with 78% in 2023" as the school, the degree, the year and the grade. */
+export function degreeFromSchool(lines) {
+  return lines.flatMap((l) => {
+    const m = l.hint || LIST_MARK.test(l.text) || l.text.includes('\t') ? null : FROM_SCHOOL.exec(l.text);
+    if (!m || !(m[3] || m[4])) return [l];
+    const grade = m[3] ? [{ text: `Grade: ${m[3].trim()}`, depth: 0, gap: false }] : [];
+    return [{ ...l, text: [m[2], m[1], m[4] && `Graduated ${m[4]}`].filter(Boolean).join('\t') }, ...grade];
+  });
+}
+
+/** A certificate's line with its number and expiry as the named fields the import knows: "…, License #041-1", "…, exp. 03/2026". */
+export function certificateTails(lines) {
+  return lines.map((l) => {
+    const text = l.text
+      .replace(/[,;]\s*(?:exp(?:ires|iry|\.)?|valid\s+(?:until|through|till))\s*:?\s*([^,;]+)$/i, (all, date) => (readDateRange(date) ? `\tExpires: ${date.trim()}` : all))
+      .replace(/[,;]\s*licen[cs]e\s*(?:#|no\.?|number)?\s*:?\s*([A-Z\d][\w.-]*\d[\w.-]*)(?=\t|$)/i, '\tID: $1');
+    return text === l.text ? l : { ...l, text };
+  });
+}

@@ -7,6 +7,7 @@
 // section; and every line the reading cannot place lands in a custom section, as text to review.
 //
 // Pure: no DOM, no file reading, relative imports only, so Node's test runner loads it as it is.
+import { REFERENCES_REMARK, blankColumns, certificateTails, degreeFromSchool, employmentTypes, labelledName } from './importForeign.js';
 import { newId } from './ids.js';
 import { BASE_COVER_LETTER } from './defaultDataContent.js';
 import { SECTION_TYPE_DEFAULTS } from './defaultDataSectionTypes.js';
@@ -54,7 +55,7 @@ const HEADING_TYPES = (() => {
   add('certifications', ['Certification', 'Licenses', 'Licenses and Certificates', 'Certificates and Licenses', 'Training and Certifications', 'Courses and Certifications', 'Certifications and Training']);
   add('volunteering', ['Volunteer', 'Volunteer Work', 'Volunteering and Leadership', 'Volunteering Experience', 'Volunteer Activities', 'Community Work']);
   add('interests', ['Hobbies', 'Hobbies and Interests', 'Personal Interests', 'Interests and Hobbies']);
-  add('custom', ['References', 'Referees', 'Publications']);
+  add('custom', ['References', 'Referees', 'Publications', 'Declaration']);
   return map;
 })();
 
@@ -71,7 +72,7 @@ const NUMBERED = /^\s*\(?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+/i;
 /** A line of dashes, equals or underscores under a heading (the ATS text's rule). */
 const RULE = /^\s*[-=_─━—–]{3,}\s*$/;
 
-const clean = (s) => String(s ?? '').replace(/[   ]/g, ' ').replace(/[​­]/g, '').replace(/[^\S\t\n]+/g, ' ').replace(/ *\t[\t ]*/g, '\t').trim();
+const clean = (s) => blankColumns(String(s ?? '').replace(/[^\S\t\n]/g, ' ')).replace(/[   ]/g, ' ').replace(/[​­]/g, '').replace(/[^\S\t\n]+/g, ' ').replace(/ *\t[\t ]*/g, '\t').trim();
 
 /** A line that starts at a tab, has no other, and has a character that is no white space after it (not /^\t[^\t]*\S[^\t]*$/, which tried every split of a long line). */
 const startsAtTab = (text) => text[0] === '\t' && text.indexOf('\t', 1) === -1 && /\S/.test(text);
@@ -1120,7 +1121,7 @@ const GPA_AFTER = /\s*(?:[,;]|\()\s*c?gpa\s*:?\s*(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:
 const HONOURS = /\b(honou?rs|distinction|merit|cum laude|summa|magna|first|second|third|class|minor|major|concentration|speciali[sz]ation|track|option|gpa|grade)\b/i;
 /** A degree's own name, which is no subject it is in: the "of Science" of "Bachelor of Science". */
 const DEGREE_NAME = /\b(?:bachelor|master|doctor|associate)'?s?\s+of\s+(?:fine\s+|applied\s+|liberal\s+)?(?:science|arts?|engineering|business\s+administration|laws?|philosophy|education|technology|commerce|music|nursing|medicine|social\s+work|public\s+(?:health|policy|administration)|architecture|design|computer\s+applications)\b/i;
-const SCHOOL = /\b(university|universit[äéà]t?|college|institute|institut|school|academy|polytechnic|conservatory|seminary|lyc[ée]e|gymnasium)\b/i;
+const SCHOOL = /\b(university|universit[äéà]t?|college|institute|institut|school|academy|polytechnic|conservatory|seminary|lyc[ée]e|gymnasium|(?:maha)?vidyalaya|vidyapeeth)\b/i;
 const WEB = /^(?:https?:\/\/)?(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[/?#]\S*)?$/i;
 
 /**
@@ -1487,7 +1488,7 @@ function entryOf(type, header, body, aside = () => {}, roleLeads = type === 'vol
     case 'volunteering': {
       // A role under its employer (roleEntries): the employer and its place are the group's.
       const group = header[0]?.group;
-      const [role, org] = group ? [[p0, p1].filter(Boolean).join(' — '), group.company] : ordered.roleLeads ? [p0, p1] : roleFirst(p0, p1, roleLeads);
+      const [role, org] = group ? [h.parts.length === 1 ? h.parts[0] : [p0, p1].filter(Boolean).join(' — '), group.company] : ordered.roleLeads ? [p0, p1] : roleFirst(p0, p1, roleLeads);
       const more = group ? group.lead.map((l) => l.text) : [];
       const location = h.location || take('location') || (group ? group.place : '');
       return itemOf(type, { [type === 'experience' ? 'company' : 'org']: org, role, location, ...dates, description: description([...more, ...lead]) });
@@ -1635,7 +1636,7 @@ function isProjectLine(n) {
   const ps = pieces(n.text);
   if (ps.length <= 2 && (ADDRESS.test(ps.at(-1)) || (WEB.test(ps.at(-1)) && (ps.length === 2 || ps.at(-1).includes('/'))))) return true;
   const names = ps.length === 1 ? ps[0].split(/,\s*/) : [];
-  return names.length > 1 && names.every((t) => t.length <= 30 && t.split(/\s+/).length <= 3 && TECH_NAME.test(t));
+  return names.length > 1 && names.every((t) => t.length <= 30 && t.split(/\s+/).length <= 3 && TECH_NAME.test(t) && !/\b(?:19|20)\d{2}\b/.test(t));
 }
 
 const EMPLOYER_LABEL = /^(?:company(?: name)?|organi[sz]ation|employer)\s*:\s*(?=\S)/i;
@@ -1689,7 +1690,10 @@ function joinWrappedEmployers(lines) {
  * or a list starts the next one.
  */
 function entriesOf(type, lines, aside) {
-  if (type === 'experience') lines = joinWrappedEmployers(namedJobs(lines));
+  if (type === 'experience') lines = joinWrappedEmployers(namedJobs(employmentTypes(lines)));
+  if (type === 'projects') lines = lines.map((l) => ({ ...l, text: l.text.replace(/^description\s*:\s*(?=\S)/i, '') }));
+  if (type === 'education') lines = degreeFromSchool(lines);
+  if (type === 'certifications') lines = certificateTails(lines);
   lines = roleEntries(type, lines);
   // Only an entry's own line: a line of a list of them (below), or one not in a list. The text under
   // an entry ("• Placed first of 200 teams, 2019, 2020") stays as typed (R5-HUNT10 review).
@@ -2112,7 +2116,9 @@ function entriesOf(type, lines, aside) {
         // degree and a list follows it right away.
         const spaced = n.gap && n.loose && pieces(n.text).length === 1 && (ROLE.test(n.text) || (type === 'education' && DEGREE.test(n.text)))
           && (info[i + 1] ? info[i + 1].bullet : type === 'education');
-        if (!n.bullet && (!n.gap || spaced) && !n.date && n.hint !== 'entry' && n.text.length <= 100 && !/[.!?]$/.test(n.text)
+        // "Clients: Acme, Globex" under a job is its text, no employer.
+        const about = JOB.has(type) && /^\p{Lu}[^:\t\d]{1,30}:\s/u.test(n.text) && !JOB_LABEL.test(n.text) && !EMPLOYER_LABEL.test(n.text) && !ROLE_LABEL.test(n.text);
+        if (!about && !n.bullet && (!n.gap || spaced) && !n.date && n.hint !== 'entry' && n.text.length <= 100 && !/[.!?]$/.test(n.text)
           && !titleOfNext(L, n) && !(schoolOver(L) && !(pieces(n.text).length === 1 && PLACE.test(n.text)))) { header.push(n); i += 1; }
       }
       if (type === 'projects' && isProjectLine(info[i])) header.push(info[i++]);
@@ -2296,7 +2302,7 @@ export function resumeFromText(input) {
   const all = toLines(input);
 
   // Blank lines and rules: a gap before the next line, and a rule marks the line over it a heading.
-  const lines = [];
+  let lines = [];
   let gap = false;
   let loose = false; // the gap is only a little wider than a line step (a PDF's table row or paragraph spacing): pdfLinesOfPages marks it
   for (const l of all) {
@@ -2315,6 +2321,7 @@ export function resumeFromText(input) {
   // A title over the name — "Curriculum Vitae", "Résumé", "CV", how most UK and European CVs open — names
   // no one: it was the name, and the real one the job title. It is the document's own, and goes.
   while (lines.length > 1 && DOCUMENT_TITLE.test(lines[0].text)) lines.shift();
+  if (!lines.some((l) => l.hint === 'name')) lines = labelledName(lines);
 
   // The name: the file's own, else the first line.
   const nameAt = Math.max(0, lines.findIndex((l) => l.hint === 'name'));
@@ -2377,7 +2384,11 @@ export function resumeFromText(input) {
   // and the skills a job's text (R5-HUNT11-TITLECASE-HEADING-NO-BLANK-LINE).
   const titleHeading = (t, skills = false) => {
     const known = headingType(t);
-    return Boolean(known && titleCase(t) && known !== 'summary' && known !== 'contact' && (!SUBHEADING.test(t) || (skills && known === 'skills')));
+    // "Personal Details" names nothing else. In a list of words (skills, languages, interests) no entry has parts:
+    // "Projects" there is the next section, not a skill.
+    const listed = ['skills', 'languages', 'interests'].includes(within);
+    return Boolean(known && titleCase(t) && known !== 'summary' && (known !== 'contact' || /^personal (?:details|information)$/i.test(t))
+      && (!SUBHEADING.test(t) || listed || (skills && known === 'skills')));
   };
   const isAchievement = (text) => /^(?:key)?achievements$|^recognitions$/.test(headingKey(text));
   // Such a label itself: Title Case, not over a rule, of an achievement or skills title.
@@ -2421,7 +2432,8 @@ export function resumeFromText(input) {
     const text = l.text.replace(/\s*:$/, '').trim();
     const plain = !BULLET.test(l.text) && !/\t|\s\|\s|@/.test(text) && text.length <= 48 && !/[.!?,;]$/.test(text);
     let type = null;
-    if (hinted) {
+    if (REFERENCES_REMARK.test(l.text)) type = 'custom';
+    else if (hinted) {
       if (l.hint === 'heading') type = headingType(text) || 'custom';
       else if (!l.hint && plain && !(inEntry && ownPart(text, i)) && (isCaps(text) || l.ruled) && !marked.has(headingType(text))) type = headingType(text);
     } else if (plain) {

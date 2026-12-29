@@ -8,6 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { markdownLines, resumeFromText } from '../../src/utils/importText.js';
 import * as before from '../fixtures/typing-freeze-reference/importText.mjs';
+import { blankColumns } from '../../src/utils/importForeign.js';
+
+// Blanks that set columns apart are tabs since SWEEP-08 (blankColumns): the old reader is given them so, and must agree on everything else.
+const columns = (lines) => lines.map((l) => ({ ...l, text: blankColumns(l.text) }));
 
 const LIMIT_MS = 1000;
 function timed(fn) {
@@ -110,6 +114,6 @@ test('the same résumé as the old reader on 1500 seeded Markdown résumés', ()
       lines.push(line);
     }
     const md = lines.join('\n');
-    assert.equal(bare(resumeFromText(markdownLines(md))), bare(before.resumeFromText(before.markdownLines(md))), JSON.stringify(md));
+    assert.equal(bare(resumeFromText(markdownLines(md))), bare(before.resumeFromText(columns(before.markdownLines(md)))), JSON.stringify(md));
   }
 });
