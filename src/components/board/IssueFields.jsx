@@ -152,7 +152,7 @@ export function SprintPicker({ board, value, onChange, label = 'Sprint', allowBa
       label={label}
       placement="bottom-start"
       items={items}
-      trigger={<PickerButton label={`${label}: ${current ? current.name : 'backlog'}`}>{current ? current.name : <None>Backlog</None>}</PickerButton>}
+      trigger={<PickerButton label={`${label}: ${current ? current.name : 'backlog'}`}>{current ? <span className="min-w-0 break-words">{current.name}</span> : <None>Backlog</None>}</PickerButton>}
     />
   );
 }

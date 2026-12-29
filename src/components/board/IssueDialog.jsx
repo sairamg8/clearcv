@@ -196,8 +196,9 @@ function IssueView({ board, issue, onClose, onOpenIssue }) {
           {epic && (
             <>
               <span aria-hidden="true">/</span>
-              <button type="button" onClick={() => onOpenIssue(issueKey(board, epic))} className="flex shrink-0 items-center gap-1.5 rounded-cv-control px-1 hover:underline">
-                <IssueTypeIcon type="epic" size={14} /> {issueKey(board, epic)}
+              {/* On a phone two long keys do not fit: the epic's gives way, or this issue's ran under the buttons. */}
+              <button type="button" onClick={() => onOpenIssue(issueKey(board, epic))} className="flex min-w-0 items-center sm:shrink-0 gap-1.5 rounded-cv-control px-1 hover:underline">
+                <IssueTypeIcon type="epic" size={14} /> <span className="truncate">{issueKey(board, epic)}</span>
               </button>
             </>
           )}
