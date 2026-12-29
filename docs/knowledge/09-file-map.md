@@ -13,7 +13,7 @@ clearcv/
 ├── docs/
 │   ├── ats/                   # anonymized live career-portal parsing results
 │   └── knowledge/             # how the app works (this folder)
-├── public/                    # favicon, icons, sw.js (offline shell), start-retry.js (reloads a page whose files are late after a deploy)
+├── public/                    # favicon, icons, manifest.webmanifest (install as an app), sw.js (offline: the whole build), start-retry.js (reloads a page whose files are late after a deploy)
 ├── src/
 │   ├── main.jsx               # StrictMode + createHashRouter (a data router) + RouterProvider
 │   ├── App.jsx                # the app's state: store, account, sync, demo restore

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shouldRegister, registerShellWorker, unregisterAll } from '../../src/utils/shellWorker.js';
-import { buildId, stampWorker, swStamp, BUILD_LINE } from '../../vite-plugin-sw-stamp.js';
+import { buildId, offlineFiles, stampWorker, swStamp, BUILD_LINE } from '../../vite-plugin-sw-stamp.js';
 
 const read = (rel) => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
 const PROD = { PROD: true, MODE: 'production' };
@@ -124,6 +124,22 @@ test('stampWorker: puts the id on the BUILD line of the real public/sw.js, and n
   assert.ok(!stamped.includes('__BUILD_ID__'));
   assert.equal(stamped.length - source.length, 'abc123def4'.length - '__BUILD_ID__'.length);
   assert.throws(() => stampWorker('// no build line', 'x'), /no .* line to stamp/);
+});
+
+test('the worker is told the build\u2019s code, styles and Latin fonts, and the page asks it to keep them (SWEEP-03)', async () => {
+  const names = ['index.html', 'assets/Editor-AbCd1234.js', 'assets/pdf.worker.min-AbCd1234.mjs', 'assets/index-AbCd1234.css', 'assets/unhashed.js',
+    'assets/noto-sans-latin-400-normal-AbCd1234.woff', 'assets/noto-sans-latin-ext-400-normal-AbCd1234.woff', 'assets/noto-sans-devanagari-400-normal-AbCd1234.woff'];
+  const files = offlineFiles(names);
+  assert.deepEqual(files, ['/assets/Editor-AbCd1234.js', '/assets/index-AbCd1234.css', '/assets/noto-sans-latin-400-normal-AbCd1234.woff', '/assets/pdf.worker.min-AbCd1234.mjs']);
+  assert.ok(stampWorker(read('public/sw.js'), 'abc123def4', files).includes(`var FILES = ${JSON.stringify(files)};`));
+
+  const sent = [];
+  const { g, calls } = fakeWindow({ readyState: 'complete' });
+  g.navigator.serviceWorker.ready = Promise.resolve({ active: { postMessage: (m) => sent.push(m) } });
+  registerShellWorker(PROD, g);
+  calls.idle[0][0]();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(sent, ['keep-all']);
 });
 
 test('the plugin stamps the copy of sw.js in the output of a build that writes, and leaves a build that does not alone', () => {

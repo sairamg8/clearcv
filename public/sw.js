@@ -14,7 +14,9 @@
  *  - The cache name carries the build (vite.config.js stamps BUILD with a hash of the build's files), so every
  *    deploy is a new worker with a new cache, and activation deletes the old ones.
  *  - skipWaiting and clients.claim are safe here: the worker holds no state the pages depend on, serves
- *    nothing stale (HTML from the network, assets by content hash), and speaks no messages.
+ *    nothing stale (HTML from the network, assets by content hash). The one message it takes is 'keep-all'.
+ *  - Once a page is up, the rest of the build (FILES, stamped with BUILD) is kept too, two files at a time and
+ *    never on a connection set to save data: a page, a design or an export not opened yet works offline.
  *  - Kill switch: if /sw-kill exists on the site (any file that is not HTML; the site answers a missing path
  *    with index.html), the worker deletes its caches and unregisters itself, at activation and at most every
  *    10 minutes on a page load. Deploying a sw.js that unregisters itself does the same. The page also
@@ -27,6 +29,7 @@
   'use strict';
 
   var BUILD = '__BUILD_ID__';
+  var FILES = [];
   var PREFIX = 'cpwtcv-shell-';
   var CACHE = PREFIX + BUILD;
   var SHELL = '/index.html';
@@ -123,6 +126,28 @@
       .catch(function () {});
   }
 
+  var keeping = null;
+
+  /** Keeps every file of the build not kept yet. Stops at the first one the network cannot give; asked again on the next page load. */
+  function keepAll() {
+    var link = self.navigator && self.navigator.connection;
+    if (killed || keeping || !FILES.length || (link && link.saveData)) return keeping || Promise.resolve();
+    // One open cache for the whole run: a newer worker that deletes it meanwhile does not get it back.
+    keeping = caches.open(CACHE).then(function (cache) {
+      var at = 0;
+      function next() {
+        if (killed || at >= FILES.length) return undefined;
+        var url = FILES[at];
+        at += 1;
+        return cache.match(url).then(function (hit) {
+          return hit ? undefined : fetch(url, { priority: 'low' }).then(function (r) { return cacheable(r, 'asset') ? cache.put(url, r) : undefined; });
+        }).then(next);
+      }
+      return Promise.all([next(), next()]);
+    }).catch(function () {}).then(function () { keeping = null; });
+    return keeping;
+  }
+
   function navigate(event) {
     return fetch(event.request).then(function (res) {
       if (cacheable(res, 'navigate')) event.waitUntil(keep(SHELL, res.clone()));
@@ -161,6 +186,10 @@
         .then(function () { return killed ? undefined : self.clients.claim(); })
         .catch(function () {}),
     );
+  });
+
+  self.addEventListener('message', function (event) {
+    if (event.data === 'keep-all') event.waitUntil(keepAll());
   });
 
   self.addEventListener('fetch', function (event) {
