@@ -220,6 +220,16 @@ function imagesOff(text) {
 function linksReplace(text, replace) {
   if (!text.includes('](')) return text;
   const ends = bracketEnds(text);
+  // Where the link's ")" is when each "(" of its address has its own: "https://en.wikipedia.org/wiki/Foo_(bar)".
+  const balanced = new Int32Array(text.length + 2).fill(-1);
+  for (let i = text.length - 1; i >= 0; i -= 1) {
+    const c = text[i];
+    if (c === ')') balanced[i] = i;
+    else if (c === '\\') balanced[i] = balanced[i + 2];
+    else if (isSpace(c)) balanced[i] = -1;
+    else if (c === '(') balanced[i] = balanced[i + 1] < 0 ? -1 : balanced[balanced[i + 1] + 1];
+    else balanced[i] = balanced[i + 1];
+  }
   // Skip escaped parentheses in destinations. Cache misses for malformed lines.
   const endOfLink = forwardSearch((from) => {
     for (let i = from; i < text.length; i += 1) {
@@ -255,7 +265,7 @@ function linksReplace(text, replace) {
   let next = 0;
   for (let at = text.indexOf('[', next); at !== -1; at = text.indexOf('[', next)) {
     const close = readLabel(at + 1);
-    const end = close >= 0 && text[close + 1] === '(' ? endOfLink(close + 2) : -1;
+    const end = close >= 0 && text[close + 1] === '(' ? (balanced[close + 2] >= 0 ? balanced[close + 2] : endOfLink(close + 2)) : -1;
     if (end < 0) { next = at + 1; continue; }
     let hrefEnd = close + 2;
     while (hrefEnd < end && !isSpace(text[hrefEnd])) hrefEnd += 1;
@@ -589,7 +599,10 @@ const SEASON = '(?:spring|summer|fall|autumn|winter)';
 const DATE_MONTH = String.raw`(?:0?[1-9]|1[0-2])`;
 const DATE_DAY = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
 const FULL_DATE = String.raw`(?:[12]\d{3}-${DATE_MONTH}-${DATE_DAY}|(?:${DATE_MONTH}/${DATE_DAY}|${DATE_DAY}/${DATE_MONTH})/[12]\d{3})`;
-const DAY = `(?:${FULL_DATE}|${MONTH},?\\s+\\d{4}|${SEASON}\\s+\\d{4}|\\d{1,2}\\s*[/.]\\s*\\d{4}|\\d{1,2}-\\d{4}|\\d{4}\\s*[/.-]\\s*(?:0?[1-9]|1[0-2])(?!\\d)|(?:19|20)\\d{2})`;
+// "15 January 2019", "January 15, 2019", "15.01.2019": before, the day became the job's role.
+const NTH = `${DATE_DAY}(?:st|nd|rd|th)?`;
+const WORD_DATE = String.raw`(?:${NTH}\s+(?:of\s+)?${MONTH},?\s+\d{4}|${MONTH}\s+${NTH},?\s+\d{4}|${DATE_DAY}\.${DATE_MONTH}\.[12]\d{3})`;
+const DAY = `(?:${FULL_DATE}|${WORD_DATE}|${MONTH},?\\s+\\d{4}|${SEASON}\\s+\\d{4}|\\d{1,2}\\s*[/.]\\s*\\d{4}|\\d{1,2}-\\d{4}|\\d{4}\\s*[/.-]\\s*(?:0?[1-9]|1[0-2])(?!\\d)|(?:19|20)\\d{2})`;
 const NOW = '(?:present|current|currently|now|today|ongoing|till date|to date)';
 // A hyphen typed as Unicode's own, the non-breaking one ("2019‑2021" in a PDF of a Word file, text
 // pasted from one) or the minus sign, is a dash too.
@@ -605,6 +618,8 @@ const AHEAD_AFTER = '\\s*\\(?\\s*(?:expected|anticipated|graduated)\\s*\\)?';
 const LENGTH = '(?:less than (?:a|one) (?:year|month)|\\d+\\+?\\s*(?:years?|yrs?|months?|mos?)\\.?(?:,?\\s*(?:and\\s+)?\\d+\\s*(?:months?|mos?)\\.?)?)';
 const LENGTH_AFTER = `(?:\\s*\\(\\s*${LENGTH}\\s*\\)?|\\s+[·•]\\s+${LENGTH})`;
 const RANGE = new RegExp(`^(since\\s+)?(${DAY})(?:${SEP}(?:${AHEAD})?(${DAY}|${NOW}|\\d{2}(?!\\d)))?(${AHEAD_AFTER})?(?:${LENGTH_AFTER})?$`, 'i');
+// "Duration: Jan 2019 – Mar 2021", "Dates: …" on a line of its own: the label is no part of the date.
+const DATE_LABEL = /^(?:(?:employment\s+)?(?:dates?|period)|duration|tenure)\s*:\s*|^(?:(?:date\s+)?issued|issue\s+date|awarded)(?:\s+on)?\s*:?\s+/i;
 const LENGTH_ONLY = new RegExp(`^${LENGTH}$`, 'i');
 const END_ONLY = new RegExp(`^(?:(?:[-${DASHES}–—]|to|until)\\s*(?:${AHEAD})?|${AHEAD})(${DAY}|${NOW})(?:${AHEAD_AFTER})?$`, 'i');
 const IS_NOW = new RegExp(`^${NOW}$`, 'i');
@@ -630,7 +645,7 @@ function trimMarks(text) {
 
 /** A whole piece of text read as a date or a range: { start, end, current, text }, else null. */
 export function readDateRange(text) {
-  let t = trimMarks(String(text ?? '').trim()).trim();
+  let t = trimMarks(String(text ?? '').trim()).trim().replace(DATE_LABEL, '');
   if (!t) return null;
   const tidy = (d) => d.replace(/\s+/g, ' ').replace(/(\d)\s*([/.-])\s*(?=\d)/g, '$1$2');
   let m = RANGE.exec(withYear(t));
@@ -788,9 +803,9 @@ const LABEL_VALUE = {
 const digits = (s) => s.replace(/\D/g, '').length;
 
 /** A link as linkText writes it: "LinkedIn (https://linkedin.com/in/pat)" → its label and address. */
-const LINKED = /^(.*?)\s*\(((?:https?:\/\/|mailto:|tel:)[^()\s]+|www\.[^()\s]+|[^()\s]+\.[a-z]{2,}\/[^()\s]*)\)$/i;
+const LINKED = /^(.*?)\s*\(((?:https?:\/\/|mailto:|tel:)[^()\s]+(?:\([^()\s]*\)[^()\s]*)*|www\.[^()\s]+|[^()\s]+\.[a-z]{2,}\/[^()\s]*)\)$/i;
 /** An address alone, with its scheme: a link's (linkText, an entry title's field). */
-const ADDRESS = /^(?:https?:\/\/|mailto:)[^\s()]+$/i;
+const ADDRESS = /^(?:https?:\/\/|mailto:)[^\s()]+(?:\([^\s()]*\)[^\s()]*)*$/i;
 /** The contacts a Display label can stand for (contacts.js: the `link` fields). */
 const LABELLED_KEYS = new Set(['website', 'linkedin', 'github']);
 
@@ -1084,7 +1099,7 @@ const META = /^(gpa|cgpa|grade|id|credential id|credential|license|link|url|webs
 const META_KEYS = { cgpa: 'gpa', grade: 'gpa', 'credential id': 'id', credential: 'id', license: 'id', url: 'link', website: 'link', 'tech stack': 'technologies', tech: 'technologies', stack: 'technologies', tools: 'technologies', 'built with': 'technologies', expiry: 'expires', expiration: 'expires', 'valid until': 'expires' };
 function metaOf(piece) {
   const m = META.exec(piece);
-  if (!m || (!piece.includes(':') && !/^(gpa|id)\b/i.test(piece))) return null;
+  if (!m || (!piece.includes(':') && !/^(gpa|id)\b/i.test(piece) && !(/^expires\s/i.test(piece) && readDateRange(m[2])))) return null;
   const key = m[1].toLowerCase();
   return { key: META_KEYS[key] || key, value: m[2].trim() };
 }
@@ -1224,6 +1239,8 @@ function sectionOf(type, title, items) {
   return { ...base, title, visible: true, items };
 }
 
+/** A job's field named as the Workday copy names it. */
+const JOB_LABEL = /^(?:Employer|Job Title): /i;
 /**
  * An entry's header lines read as its fields: `parts` its text fields in order, `date`, `location`
  * and the fields it names (`meta`). On a line with the date, what follows the date is the location
@@ -1260,10 +1277,14 @@ function readHeader(type, header) {
   // "Role — Company", a job's "Role, Company"); one a line when they are stacked (the Sidebar's school).
   let above = 0;
   const stacked = type === 'certifications' && stackedCert(header);
+  // "Employer: Acme | London | Jan 2019 – Mar 2021", typed by hand: a pipe beside a date parts fields.
+  const labels = type === 'experience' ? header.filter((l) => JOB_LABEL.test(l.text)) : [];
+  const piped = labels.some((l) => !l.text.includes('\t') && pieces(l.text).some((p) => readDateRange(p)));
+  const bothNamed = new Set(labels.map((l) => l.text[0].toLowerCase())).size > 1;
   header.forEach((line, k) => {
     // Labelled fields use tabs for the date or location. A pipe can belong to the name.
-    const labelled = type === 'experience' && /^(?:Employer|Job Title): /i.test(line.text);
-    const ps = labelled ? line.text.split('\t').map((p) => p.trim()) : pieces(line.text);
+    const labelled = labels.includes(line);
+    const ps = labelled && !piped ? line.text.split('\t').map((p) => p.trim()) : pieces(line.text);
     // A Markdown heading's own fields (headingFields), kept whole where its text is still theirs.
     const whole = line.fields?.join(' — ');
     // The text fields found on the lines above this one: a title line came before it when there are any.
@@ -1288,6 +1309,8 @@ function readHeader(type, header) {
       // role and company. Not any place under two fields: the Sidebar's school stacks its degree, school,
       // field of study and place a line each, and that place is read by the education's own rule (entryOf).
       if (at < 0 && k > 0 && ps.length === 1 && (line.hint === 'end' || (JOB.has(type) && above >= 2 && PLACE.test(p) && !ROLE.test(p))) && place(p)) return;
+      // The role and the employer both named, what stands beside one of them is the place.
+      if (piped && bothNamed && labelled && j > 0 && place(p)) return;
       // A labelled value may itself contain a spaced dash (a team or grade
       // before the job title). Keep the entire value until we read its label.
       if ((type === 'experience' && /^(?:Job Title|Employer): .+/i.test(p))
@@ -1397,6 +1420,12 @@ function headerOf(type, header) {
     const employer = /^Employer: (.+)$/i.exec(first) || /^Employer: (.+)$/i.exec(second);
     if ((role && employer) || (h.parts.length === 1 && (role || employer))) {
       h.parts = Object.assign([role?.[1] || '', employer?.[1] || '', ...h.parts.slice(2)], { roleLeads: true });
+      return h;
+    }
+    // One of the two named, the other beside it: "Job Title: Engineer | Acme Corp | 2019 – 2021".
+    if (h.parts.length === 2 && (role || employer)) {
+      const other = role?.[0] === first || employer?.[0] === first ? second : first;
+      h.parts = Object.assign([role?.[1] || other, employer?.[1] || other], { roleLeads: true });
       return h;
     }
   }
@@ -1596,6 +1625,21 @@ function entryOf(type, header, body, aside = () => {}, roleLeads = type === 'vol
   }
 }
 
+const EMPLOYER_LABEL = /^(?:company(?: name)?|organi[sz]ation|employer)\s*:\s*(?=\S)/i;
+const ROLE_LABEL = /^(?:job title|title|role|position|designation)\s*:\s*(?=\S)/i;
+
+/**
+ * "Company: Acme" beside "Role: Engineer", typed by hand, named as the Workday copy names them. Only one right
+ * over the other: "Role: led the migration" in a job's text stays as written.
+ */
+function namedJobs(lines) {
+  const near = (k, label) => [k - 1, k + 1].some((n) => lines[n] && label.test(lines[n].text) && !lines[Math.max(n, k)].gap);
+  return lines.map((l, k) => {
+    const [name, own, other] = EMPLOYER_LABEL.test(l.text) ? ['Employer: ', EMPLOYER_LABEL, ROLE_LABEL] : ['Job Title: ', ROLE_LABEL, EMPLOYER_LABEL];
+    return own.test(l.text) && near(k, other) ? { ...l, text: l.text.replace(own, name) } : l;
+  });
+}
+
 // The PDF places the date beside the last line of a wrapped employer.
 // Only join when both the tabbed date and the next title confirm the boundary.
 function joinWrappedEmployers(lines) {
@@ -1632,7 +1676,7 @@ function joinWrappedEmployers(lines) {
  * or a list starts the next one.
  */
 function entriesOf(type, lines, aside) {
-  if (type === 'experience') lines = joinWrappedEmployers(lines);
+  if (type === 'experience') lines = joinWrappedEmployers(namedJobs(lines));
   lines = roleEntries(type, lines);
   // Only an entry's own line: a line of a list of them (below), or one not in a list. The text under
   // an entry ("• Placed first of 200 teams, 2019, 2020") stays as typed (R5-HUNT10 review).
@@ -1853,9 +1897,13 @@ function entriesOf(type, lines, aside) {
     // can end in "Inc." and a hidden date still starts a new job.
     const pair = type === 'experience' && `${L.text}\n${info[i + 1]?.text || ''}`;
     if (pair && (/^Employer: .+\nJob Title: ./i.test(pair) || /^Job Title: .+\nEmployer: ./i.test(pair))) {
-      start([L, info[i + 1]]);
-      group = null;
+      const header = [L, info[i + 1]];
       i += 2;
+      // Its dates on the line under the two ("Dates: Jan 2019 – Mar 2021"): they began an untitled job of their own.
+      if (!header.some((l) => l.date) && info[i]?.date?.first && !info[i].gap) header.push(info[i++]);
+      while (header.length > 2 && i < info.length && !info[i].bullet && !info[i].gap && isMetaLine(info[i].text)) header.push(info[i++]);
+      start(header);
+      group = null;
       continue;
     }
     if (undatedEntry(L)) {
