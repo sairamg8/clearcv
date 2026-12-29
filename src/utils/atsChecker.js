@@ -6,6 +6,7 @@ import { ACTION_VERBS, WEAK_PHRASE_REPLACEMENTS, hasMetric, leadsWithActionVerb,
 import { ATS_TIER_POINTS, atsRating, hasHeaderControls, inMixedColumns, inSidebarColumn, templateId, templateLabel, TEMPLATE_PICKER } from '../constants/templates.js';
 import { resolveSection } from '../templates/pdf/shared/templateSectionDefaults.js';
 import { groupsRoles, roleGroups } from './roleGroups.js';
+import { POSTING_FILLER, languageStops, otherSpellings } from './postingWords.js';
 
 // The ATS plain-text export lives in its own module; the ATS tab and Export menu import it from here.
 export { generateAtsPlainText } from './atsPlainText.js';
@@ -419,12 +420,23 @@ const APOSTROPHES = /[\u2018\u2019\u02BC\u2032\uFF07]/g;
 /** A contraction's tail: "we'll", "they're", "I've", "she'd", "I'm", "isn't" (R4-CL-02). */
 const CONTRACTION = /^\p{L}+'(?:ll|re|ve|d|m)$|n't$/iu;
 
+/** Where a script with no spaces meets a Latin word or a figure: "ReactとTypeScript" is two names, not one word. */
+const SCRIPT_EDGE = new RegExp(`(?<=[\\p{Script=Latin}\\p{N}+#])(?=${UNSPACED.source})|(?<=${UNSPACED.source})(?=[\\p{Script=Latin}\\p{N}])`, 'gu');
+const splitScripts = (text) => (UNSPACED.test(text) ? text.replace(SCRIPT_EDGE, ' ') : text);
+
+/** The words that can name a skill in a run of such a script: not the particles and endings between them. */
+const NAMING = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const unspacedWords = (run) => (UNSPACED.test(run) ? wordsOf(run).filter((w) => NAMING.test(w)) : [run]);
+
 /**
  * A case-insensitive search for `keyword` as a whole word or phrase: boundaries of Unicode letters,
- * as the keywords are read — with `\w` the keyword "rich" was found inside "Zürich" (R2-023).
+ * as the keywords are read — with `\w` the keyword "rich" was found inside "Zürich" (R2-023). `loose`: a phrase
+ * however it is joined, "front-end" for "front end" and "CI / CD" for "CI/CD".
  */
-function wholeWord(keyword) {
-  const esc = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function wholeWord(keyword, { loose = false } = {}) {
+  let esc = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (loose) esc = esc.replace(/[\s-]+/g, '[\\s-]+').replace(/\//g, '\\s*/\\s*');
+  if (UNSPACED.test(keyword)) return new RegExp(esc, 'iu'); // written with no space beside it: it has no boundary to ask for
   // A leading dot is its own boundary: ".NET" is found in "ASP.NET", never in "net".
   const lead = keyword.startsWith('.') ? ''
     : /^[\p{L}\p{M}\p{N}_]/u.test(keyword) ? '(?<![\\p{L}\\p{M}\\p{N}_])' : '(?<!\\S)';
@@ -583,20 +595,23 @@ export function extractJobKeywords(jobDescriptionText) {
   // The posting is composed and its addresses blanked once, and the phrase finds below read the same
   // text: each did both on its own, and on a pasted multi-megabyte posting the pair cost a second or
   // more of the page's one thread (typing-freeze: 5.7 MB paste).
-  const text = blankPostingAddresses(jobDescriptionText.normalize('NFC'));
+  const text = blankPostingAddresses(splitScripts(jobDescriptionText.normalize('NFC')));
   const clean = text
     .replace(APOSTROPHES, "'")
     .replace(/[^\p{L}\p{M}\p{N}_\s+#.'-]/gu, ' ')
     .replace(/\s+/g, ' ');
 
-  const tokens = clean.split(' ');
+  const tokens = clean.split(' ').flatMap(unspacedWords);
+  const small = languageStops(tokens.map((t) => trimTrailingNonWord(t).toLowerCase()));
   const counts = new Map();
   const casingMap = new Map();
 
   for (const raw of tokens) {
-    const word = jobKeywordOf(raw);
-    if (!word) continue;
+    const read = jobKeywordOf(raw);
+    if (!read) continue;
+    const word = small.bare(read);
     const lower = word.toLowerCase();
+    if (POSTING_FILLER.has(lower) || small.isSmall(lower)) continue;
     // Keep capitalization if it looks like an acronym or tech (AWS, SQL, CI/CD, React)
     counts.set(lower, (counts.get(lower) || 0) + 1);
     casingMap.set(lower, chooseBestCasing(word, casingMap.get(lower)));
@@ -669,7 +684,7 @@ export function matchResumeWithJob(resume, jobDescriptionText) {
   if (!jdKeywords.length) return null;
 
   // Composed, as the keywords are read (extractJobKeywords).
-  const read = (text) => text.normalize('NFC').replace(APOSTROPHES, "'").toLowerCase();
+  const read = (text) => splitScripts(text.normalize('NFC').replace(APOSTROPHES, "'").toLowerCase());
   const resumeCorpus = read(extractResumeCorpus(resume));
   // A keyword that starts with a dot (".NET") is found after letters too, as in "ASP.NET", and so
   // at the end of any .net address: it is looked for without the résumé's e-mail and web addresses,
@@ -683,9 +698,10 @@ export function matchResumeWithJob(resume, jobDescriptionText) {
     const lowerKw = kw.toLowerCase();
     // A whole word, a phrase too: found with a bare includes, "system design" was matched by
     // "ecosystem design" (R5-HUNT1-ats-jd-phrase-substring-match).
-    const isPresent = wholeWord(lowerKw).test(lowerKw.startsWith('.')
+    // Under another spelling too (otherSpellings): "ReactJS" was missing from a résumé that says "React.js".
+    const isPresent = [lowerKw, ...otherSpellings(kw)].some((form) => wholeWord(form, { loose: true }).test(form.startsWith('.')
       ? (wordsCorpus ??= read(extractResumeCorpus(resume, { addresses: false })))
-      : resumeCorpus);
+      : resumeCorpus));
 
     if (isPresent) {
       matched.push(kw);
