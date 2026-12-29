@@ -35,6 +35,12 @@ const COLS = [
  */
 const PINNED = 'sm:sticky sm:right-0 sm:bg-cv-surface px-2';
 
+/**
+ * A company, a role or a place in its cell: two lines at most, a long word broken, at the width set beside it. A pasted
+ * line stretched its column until every other one was out of sight, and its row to half the window.
+ */
+const CUT = 'line-clamp-2 break-words';
+
 /** A sort saved earlier in the tab is restored only while it names the default or a column still here. */
 const validSort = s => Boolean(s) && (s.key === DEFAULT_SORT.key || COLS.some(c => c.key === s.key)) && (s.dir === 'asc' || s.dir === 'desc');
 
@@ -101,9 +107,10 @@ export function ListView({ jobs, resumes, onNavigate, onDelete, filtering = fals
                     <button
                       type="button"
                       onClick={e => { e.stopPropagation(); onNavigate(job.id); }}
+                      title={job.company || undefined}
                       className="rounded text-left font-medium text-ink hover:text-brand hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-cv-brand"
                     >
-                      {job.company || '—'}
+                      <span className={`${CUT} max-w-[14rem]`}>{job.company || '—'}</span>
                     </button>
                     {safeHref(job.url) && (
                       <a
@@ -120,9 +127,9 @@ export function ListView({ jobs, resumes, onNavigate, onDelete, filtering = fals
                     )}
                   </div>
                 </td>
-                <td className="px-2 text-ink">{job.role || '—'}</td>
+                <td className="px-2 text-ink"><div className={`${CUT} max-w-[16rem]`} title={job.role || undefined}>{job.role || '—'}</div></td>
                 <td className="px-2"><StatusBadge statusId={job.status} /></td>
-                <td className="px-2 text-[13px] text-ink-subtle">{job.location || '—'}</td>
+                <td className="px-2 text-[13px] text-ink-subtle"><div className={`${CUT} max-w-[12rem]`} title={job.location || undefined}>{job.location || '—'}</div></td>
                 <td className="px-2 text-[13px] text-ink-subtle">
                   {/* Cut inside the cell, as the contact below: one long line stretched the column. */}
                   <div className="max-w-[140px] truncate" title={job.salary || undefined}>{job.salary || '—'}</div>
@@ -174,7 +181,7 @@ export function ListView({ jobs, resumes, onNavigate, onDelete, filtering = fals
                 </td>
                 <td className="px-2 text-right">
                   {link.state === 'linked'
-                    ? <span className="rounded-[3px] bg-brand-subtle px-1.5 py-0.5 text-[12px] text-brand">{link.resume.name}</span>
+                    ? <span className="inline-block max-w-[140px] truncate rounded-[3px] bg-brand-subtle px-1.5 py-0.5 align-middle text-[12px] text-brand" title={link.resume.name}>{link.resume.name}</span>
                     : link.state === 'deleted'
                       ? <span className="text-[12px] whitespace-nowrap text-ink-subtlest">Résumé deleted</span>
                       : <span className="text-[12px] text-ink-subtlest">—</span>
