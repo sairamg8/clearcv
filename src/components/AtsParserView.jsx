@@ -45,7 +45,7 @@ const JOB_FIELDS = [['title', 'Title'], ['company', 'Company'], ['dates', 'Dates
 const FIELD_LOOK = {
   own: { Icon: CheckCircle2, tone: 'text-cv-good bg-cv-good-soft border-cv-good', says: 'a field of its own: a parser can file it' },
   joined: { Icon: AlertTriangle, tone: 'text-cv-warn bg-cv-warn-soft border-cv-warn', says: 'on one run with other text: a parser has to split it out' },
-  missing: { Icon: XCircle, tone: 'text-cv-bad bg-cv-bad-soft border-cv-bad', says: 'not found in the text as it is typed' },
+  missing: { Icon: XCircle, tone: 'text-cv-bad bg-cv-bad-soft border-cv-bad', says: 'not on one line as it is typed: a long one breaks over two, and a parser may file half of it' },
 };
 
 /** A change waits this long for the typing to pause before the PDF is read again (PdfPreview's). */
