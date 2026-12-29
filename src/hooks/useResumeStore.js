@@ -37,6 +37,14 @@ function storedRaw() {
   try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
 }
 
+// Each saved value names itself and the saves it was made over, newest first (`saves`, its last key). Two tabs that
+// write within the same few milliseconds do not see each other's save, and the later write stands: weighed against
+// this tab's own last write, it looked as if the other tab had undone the letter typed here. Against the newest save
+// both tabs had seen, it is two edits (takeSave).
+const SAVES_KEPT = 12;
+const savesOf = (raw) => /,"saves":"([\w ]+)"\}$/.exec(String(raw ?? '').slice(-200))?.[1].split(' ') ?? [];
+const newSave = () => Math.random().toString(36).slice(2, 9);
+
 const isResume = (r) => Boolean(r && typeof r === 'object' && !Array.isArray(r) && r.id);
 
 /**
@@ -204,6 +212,15 @@ export function useAppStore() {
   const lastRaw = useRef(undefined);
   if (lastRaw.current === undefined) lastRaw.current = storedRaw();
 
+  // The last saves this tab wrote or took, by name: what each held.
+  const saves = useRef(null);
+  if (saves.current === null) saves.current = new Map(savesOf(lastRaw.current).slice(0, 1).map((id) => [id, { resumes: loaded.state.resumes, uid: loaded.state.syncedUid }]));
+  function noteSave(id, resumes, uid) {
+    if (!id) return;
+    saves.current.set(id, { resumes, uid });
+    if (saves.current.size > SAVES_KEPT) saves.current.delete(saves.current.keys().next().value);
+  }
+
   /**
    * Another tab's save that this tab has not taken: what storage holds now, as `{ incoming, knew }`
    * for withOtherTabsSave (`knewUid`: the account this tab knew storage to hold), and this tab knows it from here on; null when storage holds what this tab
@@ -221,11 +238,14 @@ export function useAppStore() {
     // (R2-077): a second save of the other tab before that one is written is weighed against this
     // one, not against this tab's last write — which counted every résumé taken from the first as
     // changed here and undid the second.
-    const knew = stored.current;
+    const chain = savesOf(raw);
+    const seen = saves.current.get(chain.find((id) => saves.current.has(id)));
+    const knew = seen ? seen.resumes : stored.current;
     incoming.resumes = sameAsKnown(incoming.resumes, knew);
     stored.current = incoming.resumes;
-    const knewUid = storedUid.current;
+    const knewUid = seen ? seen.uid : storedUid.current;
     storedUid.current = incoming.syncedUid;
+    noteSave(chain[0], incoming.resumes, incoming.syncedUid);
     return { incoming, knew, knewUid };
   }
 
@@ -241,8 +261,13 @@ export function useAppStore() {
       const out = other ? withOtherTabsSave(state, other.incoming, other.knew, other.knewUid) : state;
       if (other) setAppState((prev) => (prev === state ? out : withOtherTabsSave(prev, other.incoming, other.knew, other.knewUid)));
       // When storage is full, old backups make room before the change is refused (R4-8).
-      const raw = JSON.stringify({ ...out, dataVersion: DATA_VERSION });
+      const body = JSON.stringify({ ...out, dataVersion: DATA_VERSION, saves: undefined }).slice(0, -1);
+      const before = savesOf(lastRaw.current);
+      // The same list as storage holds is the same save: the other tabs have nothing to hear.
+      const chain = lastRaw.current === `${body},"saves":"${before.join(' ')}"}` ? before : [newSave(), ...before].slice(0, SAVES_KEPT);
+      const raw = `${body},"saves":"${chain.join(' ')}"}`;
       setItemWithRoom(STORAGE_KEY, raw);
+      noteSave(chain[0], out.resumes, out.syncedUid);
       lastRaw.current = raw;
       stored.current = out.resumes;
       storedUid.current = out.syncedUid;
