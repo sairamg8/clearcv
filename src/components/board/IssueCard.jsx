@@ -31,8 +31,8 @@ export function IssueCardView({ card, issueKey, done = false, overlay = false, m
       <p className={cx('pr-6 text-sm leading-5 break-words text-cv-ink line-clamp-3', done && 'text-cv-muted')}>{card.title || 'Untitled'}</p>
       {(labels.length > 0 || card.epic) && (
         <div className="flex flex-wrap items-center gap-1">
-          {card.epic && <EpicLozenge title={card.epic.title} className="max-w-[12rem]" />}
-          {labels.slice(0, MAX_LABELS).map((l) => <LabelPill key={l.id} label={l} className="max-w-[9rem]" />)}
+          {card.epic && <EpicLozenge title={card.epic.title} className="max-w-[min(100%,12rem)]" />}
+          {labels.slice(0, MAX_LABELS).map((l) => <LabelPill key={l.id} label={l} className="max-w-[min(100%,9rem)]" />)}
           {labels.length > MAX_LABELS && (
             <span className="text-[11px] font-medium text-cv-faint" title={labels.slice(MAX_LABELS).map((l) => l.name).join(', ')}>+{labels.length - MAX_LABELS}</span>
           )}
