@@ -88,7 +88,7 @@ export function ProjectSummary() {
                           stay as wide as the link and push the page past a phone's edge. */}
                       <p className="min-w-0 [overflow-wrap:anywhere] text-cv-ink">
                         <span className="font-semibold">You</span> {d.text}{d.to !== null && <> to <span className="font-medium">{d.to}</span></>} on{' '}
-                        <button type="button" onClick={() => route.open(key)} className="inline-flex items-center gap-1 align-bottom font-medium text-cv-brand-text hover:underline">
+                        <button type="button" onClick={() => route.open(key)} className="inline-flex items-center gap-1 text-left align-bottom font-medium text-cv-brand-text hover:underline">
                           <IssueTypeIcon type={issue.type} size={14} decorative />{key}: {issue.title}
                         </button>
                         <span className="ml-1.5 text-[12px] text-cv-faint">{relativeTime(entry.at)}</span>
