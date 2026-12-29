@@ -2,7 +2,8 @@
 // the list, its subscribe and snapshot, and the primitives the actions are built over. The pattern is boardStoreState.js's.
 // One list: every importer shares this module's singleton.
 import { backupRaw, forgetRecovery, pendingRecovery, rememberRecovery } from '../utils/storageBackup.js';
-import { KEY, load, persist, rawNow, readStored, repairedOnRead } from '../utils/jobStorage.js';
+import { KEY, load, persist as write, rawNow, readStored, repairedOnRead } from '../utils/jobStorage.js';
+import { saveChain } from '../utils/saveChain.js';
 import { keepUnsaved } from '../utils/unsavedJobs.js';
 import { forgetSynced, JOBS_SYNC_KEY, localMeta } from '../utils/collectionSyncMeta.js';
 
@@ -20,6 +21,14 @@ let initialized = false;
 let seenRaw = null;
 /** The value catchUp took but could not read in full: copied to a backup before this tab writes over it. */
 let unreadRaw = null;
+let chain = saveChain();
+
+/** Write `jobs` as a save that names those it was made over (saveChain.js): null, or the error storage gave. */
+function persist(jobs) {
+  const error = write(jobs, (body) => chain.sign(body, rawNow()));
+  if (!error) chain.held(rawNow(), jobs);
+  return error;
+}
 
 /**
  * Pure read of the stored jobs (writing nothing, no listeners added) so getSnapshot
@@ -69,7 +78,8 @@ function catchUp() {
   // Read without a backup (render must write nothing); setJobs makes it before it writes over this.
   const { jobs: incoming, unreadable } = readStored();
   unreadRaw = unreadable;
-  const jobs = keepUnsaved(incoming, current.jobs, stored);
+  const jobs = keepUnsaved(incoming, current.jobs, chain.seen(raw) ?? stored);
+  chain.held(raw, incoming);
   stored = incoming;
   current = { ...current, jobs };
 }
@@ -117,7 +127,9 @@ function takeOtherTabsList() {
   const { jobs: incoming, recovery: found } = load();
   if (found) forgetSynced(JOBS_SYNC_KEY);
   unreadRaw = null;
-  const jobs = keepUnsaved(incoming, snapshot().jobs, stored);
+  const raw = rawNow();
+  const jobs = keepUnsaved(incoming, snapshot().jobs, chain.seen(raw) ?? stored);
+  chain.held(raw, incoming);
   stored = incoming;
   // The same list: nothing here is unsaved any more. Else what storage refused is written again.
   // Also written when reading it repaired something — ids given to a job or to-do stored without
@@ -234,6 +246,7 @@ function listLeft() {
 export function _resetJobStoreForTest() {
   current = null;
   stored = null;
+  chain = saveChain();
   seenRaw = null;
   unreadRaw = null;
   initialized = false;

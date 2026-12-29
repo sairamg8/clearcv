@@ -3,6 +3,7 @@
 import { loadSavedList, readSavedList, setItemWithRoom } from './storageBackup.js';
 import { addressableJobs, completeJob, readJob } from './normalizeJob.js';
 import { demoJobs } from './jobEdits.js';
+import { unsigned } from './saveChain.js';
 
 export const KEY = 'cpwtcv_jobs_v1';
 
@@ -31,13 +32,13 @@ export function load() {
 
 /**
  * Write the list — when storage is full, old backups make room first (R4-8); null when it
- * reached localStorage, else the error (usually QuotaExceededError).
+ * reached localStorage, else the error (usually QuotaExceededError). `sign`: names the save (saveChain.js).
  */
 const serialize = (jobs) => JSON.stringify({ jobs, dataVersion: JOB_VERSION });
 
-export function persist(jobs) {
+export function persist(jobs, sign = (body) => body) {
   try {
-    setItemWithRoom(KEY, serialize(jobs));
+    setItemWithRoom(KEY, sign(serialize(jobs)));
     return null;
   } catch (e) {
     return e;
@@ -70,7 +71,7 @@ export function rawNow() {
 export function repairedOnRead(jobs) {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw !== null && raw !== serialize(jobs);
+    return raw !== null && unsigned(raw) !== serialize(jobs);
   } catch {
     return false;
   }

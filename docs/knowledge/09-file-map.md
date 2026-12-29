@@ -56,6 +56,7 @@ clearcv/
 │   │                          # (shared/PdfLevel.jsx: Languages' Dots / Bar; PdfLinkStyle.js: Design → Links)
 │   └── utils/
 │       ├── normalizeResume.js, dataVersion.js, defaultData*.js, starter*.js  # the data model
+│       ├── saveChain.js        # which save a stored list was made over: two tabs writing at once
 │       ├── importForeign.js    # habits of résumés made elsewhere, as lines the text import reads
 │       ├── letters.js, newResume.js  # a new letter / a new résumé from one of the user's résumés
 │       ├── pdfExportReactPDF.js                                      # PDF render + download
