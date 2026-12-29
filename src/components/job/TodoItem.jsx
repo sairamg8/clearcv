@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { CheckSquare, Square, X } from 'lucide-react';
 import { isImeKey } from '@/components/ui/compose';
-import { useCommitOnUnmount } from '@/components/job/Field';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 
 /** A touch screen: nothing hovers, and a double tap is not a double click there (iOS Safari sends none to a plain span). */
 const touchOnly = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches;

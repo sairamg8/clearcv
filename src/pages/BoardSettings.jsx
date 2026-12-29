@@ -6,6 +6,7 @@ import { ProjectHeader } from '@/components/board/ProjectTabs';
 import { BoardStorageNotice } from '@/components/board/BoardStorageNotice';
 import { Button, EmptyState, IconButton, controlClass, dropUnreadable, isImeKey, useConfirmOptional, useToast } from '@/components/ui';
 import { BOARD_COLORS, BOARD_MODES, COLUMN_CATEGORIES, DEFAULT_HIDE_DONE_DAYS, LABEL_COLORS } from '@/constants/boards';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 import { cleanTitle } from '@/utils/boardModel';
 import { columnDeletion, columnRecategorization } from '@/utils/boardView';
 
@@ -32,6 +33,8 @@ function CommitField({ value, onCommit, multiline = false, ...props }) {
     if (draft !== null && !unreadable && draft !== String(value ?? '')) onCommit(draft);
     setDraft(null);
   };
+  // The browser's Back takes the page away with no blur. A number field left as '' may hold text it cannot read: no clear.
+  useCommitOnUnmount(() => { if (draft !== null && (draft !== '' || props.type !== 'number')) commit(); });
   const Tag = multiline ? 'textarea' : 'input';
   return (
     <Tag

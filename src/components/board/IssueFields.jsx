@@ -5,6 +5,7 @@ import { Menu, MultiSelectPopover, cx, dropUnreadable, isImeKey } from '@/compon
 import { IssueTypeIcon, PriorityIcon } from '@/components/tracker/TrackerIcons';
 import { epicsOf } from '@/utils/boardQuery';
 import { isLocalISO, issueKey } from '@/utils/boardModel';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 
 // The pickers an issue's fields are set with — in the issue view's Details panel and in the
 // Create dialog alike: each a quiet button showing the value (hover shows it can change), opening
@@ -228,6 +229,8 @@ export function PointsInput({ value, onChange, label = 'Story points', className
     else if (Number.isFinite(n) && n >= 0 && n !== value) onChange(n);
     setDraft(null);
   };
+  // The browser's Back takes the field away with no blur, and nothing left to ask whether '' is a clear: it is kept as saved.
+  useCommitOnUnmount(() => { if (draft?.trim()) commit(); });
   return (
     <input
       type="number"

@@ -5,7 +5,7 @@ import { addTodo as withTodo, toggleTodo } from '@/utils/jobEdits';
 import { visibleDone } from '@/utils/jobQuery';
 import { isImeKey } from '@/components/ui/compose';
 import { IconButton, controlClass, cx } from '@/components/ui';
-import { useCommitOnUnmount } from '@/components/job/Field';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 
 const DONE_PAGE_SIZE = 5;

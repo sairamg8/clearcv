@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { DayField, useCommitOnUnmount } from '@/components/job/Field';
+import { DayField } from '@/components/job/Field';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 import { Button, Select, TextArea, TextField } from '@/components/ui';
 import { PREDEFINED_STAGES, useJobStages } from '@/hooks/useJobStages';
 import { listOwner } from '@/hooks/useJobStore';

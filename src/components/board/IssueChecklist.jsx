@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckSquare, Trash2 } from 'lucide-react';
 import { IconButton, InlineEdit, ProgressBar, isImeKey } from '@/components/ui';
 import { newId } from '@/utils/ids';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 
 /**
@@ -21,9 +22,10 @@ export function IssueChecklist({ items = [], onChange, readNow, autoFocus = fals
   function add() {
     const t = text.trim();
     if (!t) return;
-    onChange([...items, { id: newId('chk'), text: t, done: false }]);
+    onChange([...(readNow?.() ?? items), { id: newId('chk'), text: t, done: false }]);
     setText('');
   }
+  useCommitOnUnmount(add); // the browser's Back takes the view away with no blur
 
   return (
     <section aria-labelledby="issue-checklist-heading" className="flex flex-col gap-2">
