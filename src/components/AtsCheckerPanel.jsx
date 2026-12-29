@@ -307,7 +307,9 @@ function AtsCheck({ resume, store, getLatest }) {
 
   const { totalScore, grade, gradeLabel, categories, criticalCount, warningCount, passedCount } = analysis;
 
-  const scoreColor = totalScore >= 90
+  // Green goes with an A+: a score held back from one (a critical item, two columns) is not drawn as one.
+  const strong = grade === 'A+';
+  const scoreColor = strong
     ? 'text-cv-good bg-cv-good-soft border-cv-good'
     : totalScore >= 75
     ? 'text-cv-brand-text bg-cv-brand-soft border-cv-brand-soft-border'
@@ -315,7 +317,7 @@ function AtsCheck({ resume, store, getLatest }) {
     ? 'text-cv-warn bg-cv-warn-soft border-cv-warn'
     : 'text-cv-bad bg-cv-bad-soft border-cv-bad';
 
-  const scoreProgressBg = totalScore >= 90
+  const scoreProgressBg = strong
     ? 'bg-cv-good'
     : totalScore >= 75
     ? 'bg-cv-brand'
@@ -360,6 +362,12 @@ function AtsCheck({ resume, store, getLatest }) {
             <div className="text-[10px] @md:text-[11px] font-bold uppercase mt-1 tracking-wider">{grade} · {gradeLabel}</div>
           </div>
         </div>
+
+        {/* The one thing the score cannot know (docs/ats/live-portal-results.md): said by the score, not under it. */}
+        <p className="text-[11px] text-cv-muted" data-testid="ats-not-a-portal">
+          This is a check on your device, not a job portal&apos;s result: each portal reads a file its own way. Upload the
+          copy from Export → ATS Professional, and check every box the portal fills before you submit.
+        </p>
 
         {/* Overall Progress Bar */}
         <div className="space-y-1.5">
@@ -411,7 +419,7 @@ function AtsCheck({ resume, store, getLatest }) {
             <FileText size={14} className="text-cv-brand-text" /> ATS Plain Text (For Direct Copy-Paste)
           </h3>
           <p className="text-[11px] text-cv-muted mt-0.5">
-            Standard ASCII text format for pasting directly into Workday or Taleo application text boxes.
+            The résumé as plain text, to paste into an application form's text boxes.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 self-end @md:self-auto">
