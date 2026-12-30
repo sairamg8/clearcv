@@ -726,7 +726,11 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ESCAPES[c]);
  * Idempotent: sanitizing its own output returns it unchanged.
  */
 export function sanitizeRichText(html, mapText) {
-  const blocks = parseRichText(html);
+  return serializeRichBlocks(parseRichText(html), html, mapText);
+}
+
+/** Serialize edited rich-text blocks with the same escaping and link budget as the editor. */
+export function serializeRichBlocks(blocks, html, mapText) {
   let out = '';
   const open = []; // list stack: [{ tag, depth }]
   const closeLists = (depth) => {
@@ -764,6 +768,7 @@ export function sanitizeRichText(html, mapText) {
 
   for (const b of blocks) {
     const body = runsHtml(b.runs);
+    if (b.startList) closeLists(0);
     if (b.marker) {
       const depth = Math.max(1, b.indent);
       const tag = /^[•–·]$/.test(b.marker) ? 'ul' : 'ol';

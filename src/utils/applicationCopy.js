@@ -3,12 +3,12 @@ import { defaultSettings } from '@/utils/defaultData';
 import { standardizeSectionsForAts } from '@/utils/atsChecker';
 import { CONTACT_FIELDS, contactHref } from '@/utils/contacts';
 import { printedEntries, sectionPrints } from '@/utils/entryPrints';
-import { hasRichText, parseRichText, sanitizeRichText } from '@/utils/richText';
+import { hasRichText, parseRichText, sanitizeRichText, serializeRichBlocks } from '@/utils/richText';
 import { SECTION_TYPE_DEFAULTS } from '@/utils/defaultDataSectionTypes';
 
 // Every rule here was seen on a live portal: docs/ats/live-portal-results.md.
 
-const LABELLED_LIST = /^[^:,.]{2,40}: [^,]+,/; // "Tech: React, Node.js"
+const LABELLED_LIST = /^[^:,.]{2,40}:\s+[^,\s][^,]*,/; // "Tech: React, Node.js"
 
 // Labels are opt-in. Preserve the original values, even for a title that
 // looks like a company followed by a dash and a more familiar title.
@@ -74,16 +74,33 @@ function schoolWithPlace(item) {
   return { ...item, institution: `${item.institution}, ${item.location}`, location: '' };
 }
 
+function labelledLine(runs) {
+  // Existing list items can end with a soft break followed by the technology list.
+  const text = runs.map((run) => run.text).join('').trimEnd();
+  return LABELLED_LIST.test(text.slice(text.lastIndexOf('\n') + 1).trimStart());
+}
+
 // Workday drops a last line such as "Tech: React, Node.js" from the last job, but keeps it as a list item.
 function listLabelledLines(item) {
   if (!item.description) return item;
-  let lists = 0; // open around the tag: a list item's own paragraph stays in its item
-  const description = item.description.replace(/<(\/?)[uo]l\b[^>]*>|<p(?: [^>]*)?>([^]*?)<\/p>/g, (tag, close, line) => {
-    if (line === undefined) lists += close ? -1 : 1;
-    else if (!lists && LABELLED_LIST.test(line.replace(/<[^>]+>/g, ''))) return `<ul><li>${line}</li></ul>`;
-    return tag;
+  let changed = false;
+  const blocks = parseRichText(item.description).flatMap((block) => {
+    if (block.marker || block.inList) return block;
+    // Split soft breaks without dropping bold, links or other inline formatting.
+    const lines = [[]];
+    for (const run of block.runs) {
+      run.text.split('\n').forEach((text, index) => {
+        if (index) lines.push([]);
+        if (text) lines.at(-1).push({ ...run, text });
+      });
+    }
+    if (!lines.some(labelledLine)) return block;
+    changed = true;
+    return lines.map((runs) => labelledLine(runs)
+      ? { ...block, runs, marker: '•', indent: 1, startList: true }
+      : { ...block, runs });
   });
-  return { ...item, description };
+  return changed ? { ...item, description: serializeRichBlocks(blocks, item.description) } : item;
 }
 
 function readableItems(section) {
@@ -114,8 +131,11 @@ function technicalSkills(sections) {
   const skills = printed[jobs + 1];
   if (jobs < 0 || skills?.type !== 'skills') return sections;
   const last = printedEntries(printed[jobs]).at(-1);
-  const line = last.hiddenFields?.includes('description') ? null : parseRichText(last.description).at(-1);
-  if (!line || !LABELLED_LIST.test(line.runs.map((r) => r.text).join('').trim())) return sections;
+  // Legacy bullets print after the description, even when the description is hidden.
+  const bullet = Array.isArray(last.bullets) && last.bullets.findLast(b => String(b ?? '').trim());
+  const line = bullet ? { runs: [{ text: String(bullet).replace(/\s+/g, ' ') }] }
+    : last.hiddenFields?.includes('description') ? null : parseRichText(last.description).findLast(block => block.runs.some(run => run.text.trim()));
+  if (!line || !labelledLine(line.runs)) return sections;
   return sections.map((s) => (s === skills ? { ...s, title: 'Technical Skills' } : s));
 }
 
