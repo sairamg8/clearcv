@@ -207,7 +207,7 @@ export default function DesignPanel({
   // Every card, from the data (utils/templatePicker.js): the templates — the Sidebar's single column a
   // card of its own (A9) — the app's designs (R2-138) and the user's (B4). The one the résumé is on is
   // marked, a design's and not its engine's; picking one goes through the store (pickCard).
-  const cards = pickerCards(settings, designs, template);
+  const cards = pickerCards(settings, designs, resume.template);
   // What is marked is what is drawn; a pick reads the résumé as it is at the click (its Undo, its "already on this card").
   const pickActions = { setTemplate, updateSetting, applyDesign, restoreDesign };
   const { selected } = pickCard(resume, pickActions, toast);
