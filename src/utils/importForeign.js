@@ -5,6 +5,10 @@ import { readDateRange } from './importText.js';
 
 const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 
+/** What parts two fields or two dates, blanks around it: "|", "·", "–", "to". No field of its own. */
+const MARK = /(\S) +([|•·◆⋅∙▪/~\u2010-\u2015\u2212-]|to|until|through) +(?=\S)/gi;
+const GAP = /([^\s:]) {3,}(?=\S)/g;
+
 /**
  * A line whose columns are set apart with blanks — "Charge Nurse, ICU          June 2019 – Present", "03/2020 – present
  * Product Manager, Zeta" — with a tab at each, as a PDF's or Word's columns come. The blanks were taken for one, and the
@@ -14,10 +18,12 @@ const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 export function blankColumns(typed) {
   const text = typed.replace(/(\S)(?:\t| [ \t])[ \t]*:[ \t]*/g, '$1 : ');
   if (!/\S {2}/.test(text) || LIST_MARK.test(text)) return text;
-  const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(text);
-  const line = led && readDateRange(led[1]) ? `${led[1]}\t${text.slice(led[0].length)}` : text;
-  const gaps = line.match(/[^\s:] {3,}(?=\S)/g) || [];
-  return gaps.length && gaps.length <= 3 ? line.replace(/([^\s:]) {3,}(?=\S)/g, '$1\t') : line;
+  const joined = text.replace(MARK, '$1 $2 ');
+  const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(joined);
+  const dated = Boolean(led && readDateRange(led[1]));
+  const line = dated ? `${led[1]}\t${joined.slice(led[0].length)}` : joined;
+  const gaps = (text.match(GAP) || []).length - (dated ? 1 : 0); // those around a mark too: justified text has dashes
+  return gaps <= 3 ? line.replace(GAP, '$1\t') : line;
 }
 
 const NAME_LABEL = /^(?:full\s+)?name\s*[:\t]\s*(?=\S)/i;
