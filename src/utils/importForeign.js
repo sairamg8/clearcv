@@ -3,7 +3,7 @@
 // in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
 import { BULLET, DEGREE, dated, freelanceFor, headingType, jobFields, readDateRange } from './importText.js';
 
-const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
+export const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 
 /** What parts two fields or two dates, blanks around it: "|", "·", "–", "to". No field of its own. */
 const MARK = /(\S) +([|•·◆⋅∙▪/~\u2010-\u2015\u2212-]|to|until|through) +(?=\S)/gi;

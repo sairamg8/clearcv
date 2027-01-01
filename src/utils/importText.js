@@ -8,6 +8,7 @@
 //
 // Pure: no DOM, no file reading, relative imports only, so Node's test runner loads it as it is.
 import { NAME_DASH, REFERENCES_REMARK, REPORTED_TO, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName, nameUnderColumn } from './importForeign.js';
+import { REFERENCES_HEADING, referencesOf } from './importReferences.js';
 import { readableCategories } from './importSkillCase.js';
 import { newId } from './ids.js';
 import { BASE_COVER_LETTER } from './defaultDataContent.js';
@@ -25,7 +26,7 @@ const headingKey = (text) => String(text).toLowerCase().replace(/&/g, 'and').rep
 /**
  * The headings the import knows, by their key: the ATS check's aliases for each type, the title
  * each section type gets in the editor, and the common others. `summary` and `contact` are the
- * header's; publications and references keep their heading in a custom section.
+ * header's; publications keep their heading in a custom section, and so do references with no people to tell apart.
  */
 const HEADING_TYPES = (() => {
   const map = new Map();
@@ -33,7 +34,7 @@ const HEADING_TYPES = (() => {
   for (const [type, { canonical, aliases }] of Object.entries(ATS_STANDARD_SECTIONS)) {
     add(SECTION_TYPE_DEFAULTS[type] ? type : 'custom', [canonical, ...aliases]);
   }
-  // References keep their heading in a custom section: the import cannot tell a referee's lines apart.
+  // References are a custom section here: only one whose people can be told apart becomes the type of its own (referencesOf).
   for (const [type, make] of Object.entries(SECTION_TYPE_DEFAULTS)) if (type !== 'custom' && type !== 'references') add(type, [make('x').title]);
   add('summary', ['Summary', 'Professional Summary', 'Profile', 'Professional Profile', 'About', 'About Me', 'Objective',
     'Career Objective', 'Career Summary', 'Executive Summary', 'Personal Statement', 'Overview', 'Personal Profile']);
@@ -789,7 +790,7 @@ const PLACE = {
  * A place's last part, a state, province or country: "…, SC", "…, Ohio", "…, United Kingdom". A job title
  * with a comma ("Product Manager, Payments", "Engineer, QA") ends in none (the header's title test).
  */
-const REGION_END = {
+export const REGION_END = {
   CODE: /,\s*(?:A[BKLRZ]|C[AOT]|D\.?C\.?|DE|FL|GA|HI|I[ADLN]|KS|KY|LA|M[ABDEINOST]|N[BCDEHJLMSTUVY]|O[HKNR]|P[AE]|QC|RI|S[CDK]|T[NX]|UT|V[AT]|W[AIVY]|YT|NSW|VIC|QLD|TAS|ACT|UK|USA?|UAE)\.?$/,
   NAME: /,\s*(?:alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|ontario|quebec|british columbia|alberta|united states(?: of america)?|united kingdom|england|scotland|wales|ireland|canada|australia|new zealand|india|germany|france|spain|italy|netherlands|portugal|poland|sweden|switzerland|singapore|japan|china|brazil|mexico|south africa|nigeria|kenya|pakistan|philippines|united arab emirates)$/i,
   test(text) { return this.CODE.test(text) || this.NAME.test(text); },
@@ -965,7 +966,7 @@ function headerPlace(text) {
 }
 
 /** What a piece of header text is: { key, value } for a contact, else null. */
-function contactOf(segment) {
+export function contactOf(segment) {
   const labelled = LABEL.exec(segment);
   const s = segment.replace(LABEL, '').trim();
   if (!s) return null;
@@ -1007,7 +1008,7 @@ const labelled = (piece) => {
 };
 
 /** A header line's pieces: split at tabs (a PDF's wide gaps, Word's tab stops) and at | • · ◆ ⋅ marks. */
-const headerPieces = (text) => text.split(/\t|\s+[|•·◆⋅∙▪]\s+|\s{3,}/).map((s) => s.trim()).filter(Boolean).flatMap(labelled);
+export const headerPieces = (text) => text.split(/\t|\s+[|•·◆⋅∙▪]\s+|\s{3,}/).map((s) => s.trim()).filter(Boolean).flatMap(labelled);
 const WRAPPED = /\s[|•·◆⋅∙▪]\s*$/;
 
 /**
@@ -1118,7 +1119,7 @@ const datedFields = (text) => pieces(text).flatMap((p) => (readDateRange(p) ? []
 const isMetaLine = (text) => { const p = pieces(text); return p.length > 0 && p.every((x) => metaOf(x)); };
 
 /** Words a job title holds, and a company's name rarely does: which of two fields is the role. */
-const ROLE = /\b(engineer|developer|programmer|manager|director|lead|head|intern|analyst|designer|consultant|specialist|scientist|officer|assistant|associate|coordinator|architect|administrator|admin|president|vp|founder|co-founder|owner|teacher|professor|lecturer|researcher|nurse|technician|accountant|writer|editor|producer|representative|supervisor|executive|advisor|adviser|strategist|principal|chief|cto|ceo|cfo|coo|partner|fellow|trainee|apprentice|volunteer|tutor|mentor|chair|secretary|treasurer|clerk|agent|operator|instructor|coach|counselor|therapist|physician|attorney|paralegal|sales|marketer|recruiter|contractor|freelancer|freelance)s?\b/i;
+export const ROLE = /\b(engineer|developer|programmer|manager|director|lead|head|intern|analyst|designer|consultant|specialist|scientist|officer|assistant|associate|coordinator|architect|administrator|admin|president|vp|founder|co-founder|owner|teacher|professor|lecturer|researcher|nurse|technician|accountant|writer|editor|producer|representative|supervisor|executive|advisor|adviser|strategist|principal|chief|cto|ceo|cfo|coo|partner|fellow|trainee|apprentice|volunteer|tutor|mentor|chair|secretary|treasurer|clerk|agent|operator|instructor|coach|counselor|therapist|physician|attorney|paralegal|sales|marketer|recruiter|contractor|freelancer|freelance)s?\b/i;
 /** A trade ROLE has no word for, by its ending: "Photographer", "Journalist", "Translator". Not "The Economist". */
 const TRADE = /^(?!the\s).*(?:ist|ician|ographer|writer|ator)$/i;
 /** Whether `text` is "Freelance" where it names a job's employer: beside the job's title, or with no `other` field. */
@@ -1134,14 +1135,14 @@ const GPA_AFTER = /\s*(?:[,;]|\()\s*c?gpa\s*:?\s*(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:
 const HONOURS = /\b(honou?rs|distinction|merit|cum laude|summa|magna|first|second|third|class|minor|major|concentration|speciali[sz]ation|track|option|gpa|grade)\b/i;
 /** A degree's own name, which is no subject it is in: the "of Science" of "Bachelor of Science". */
 const DEGREE_NAME = /\b(?:bachelor|master|doctor|associate)'?s?\s+of\s+(?:fine\s+|applied\s+|liberal\s+)?(?:science|arts?|engineering|business\s+administration|laws?|philosophy|education|technology|commerce|music|nursing|medicine|social\s+work|public\s+(?:health|policy|administration)|architecture|design|computer\s+applications)\b/i;
-const SCHOOL = /\b(university|universit[äéà]t?|college|institute|institut|school|academy|polytechnic|conservatory|seminary|lyc[ée]e|gymnasium|(?:maha)?vidyalaya|vidyapeeth)\b/i;
+export const SCHOOL = /\b(university|universit[äéà]t?|college|institute|institut|school|academy|polytechnic|conservatory|seminary|lyc[ée]e|gymnasium|(?:maha)?vidyalaya|vidyapeeth)\b/i;
 const WEB = /^(?:https?:\/\/)?(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[/?#]\S*)?$/i;
 
 /**
  * A company's legal ending after its comma: "Acme, Inc.", "Blue Bottle, LLC" — a name, not a place.
  * No two-letter code a place shares: "Denver, CO", "Adelaide, SA", "Calgary, AB", "Reno, NV".
  */
-const CORPORATE = /,\s*(?:inc|incorporated|llc|l\.l\.c|llp|pllc|ltd|limited|corp|corporation|gmbh|plc|pty\.?\s+ltd|pte\.?\s+ltd|s\.a|s\.r\.l|sarl|b\.v|n\.v)\.?$/i;
+export const CORPORATE = /,\s*(?:inc|incorporated|llc|l\.l\.c|llp|pllc|ltd|limited|corp|corporation|gmbh|plc|pty\.?\s+ltd|pte\.?\s+ltd|s\.a|s\.r\.l|sarl|b\.v|n\.v)\.?$/i;
 /** Types whose header has a second line under the title in the PDF and Word: the role, the degree. */
 const SECOND_LINE = new Set(['experience', 'education', 'volunteering', 'custom']);
 /** Types whose entries carry a location. */
@@ -1346,7 +1347,7 @@ function readHeader(type, header) {
  * Analytics"). Split at the first comma with a job title's word on one side alone, so a company's own
  * comma ("Acme, Inc.") and a place ("Portland, OR") stay whole. Other parts as they are.
  */
-function inlinePair(parts) {
+export function inlinePair(parts) {
   if (parts.length !== 1) return parts;
   const [text] = parts;
   // "Software Engineer at Acme Corp", "Data Analyst @ Globex": the role, then its employer. Before, the
@@ -2663,6 +2664,8 @@ export function resumeFromText(input) {
     }
     // A heading with nothing under it keeps its words (R4-IMP-03): an unknown one is no section of its own.
     if (!body.length) { if (type === 'custom') other.push(title); return; }
+    const people = type === 'custom' && REFERENCES_HEADING.test(title) ? referencesOf(body) : null;
+    if (people) { sections.push(sectionOf('references', name, people.map((p) => itemOf('references', p)))); return; }
     let items;
     if (type === 'skills') items = readableCategories(skillsOf(body));
     else if (type === 'languages') items = languagesOf(body);
