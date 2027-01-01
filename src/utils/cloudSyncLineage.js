@@ -28,10 +28,10 @@ const add = (map, id, version) => {
  *   reset()           another account, or none: forget everything
  *   base(versions)    { id: version } the store kept — the cloud's copies this browser last knew
  *                     (cloudVersions: afterSync, noteCloudVersions), of the account the list is synced with
- *   synced(list)      these copies are the cloud's now — read by a first sync, or sent
+ *   synced(list)      these copies are the cloud's now — read from it, or sent and got through
  *   held(list)        these copies were in this page's store (its own edits, another tab's save)
- *   isSynced(id, v)   the cloud held, or was sent, version v of `id`
- *   knows(id)         some version of `id` the cloud held, or was sent, is known here
+ *   isSynced(id, v)   the cloud is known to have held version v of `id`
+ *   knows(id)         some version of `id` the cloud held is known here
  *   elsewhere(id, v)  version v of `id` was made on another device: a version the cloud held is
  *                     known here, and this one was never seen here
  */

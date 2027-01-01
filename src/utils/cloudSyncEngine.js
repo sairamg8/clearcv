@@ -255,18 +255,17 @@ export function createCloudSync({
       // A listed id comes off the list only with its copy: not while that copy is held back (R2-029).
       const sets = held.sendable(user.uid, plan.sets);
       const listRemove = plan.listRemove.filter((id) => sets.some((r) => r.id === id) || !plan.sets.some((r) => r.id === id));
-      await held.commit(user.uid, { ...plan, sets, listRemove }, own, () => gen === s.gen);
+      const sent = await held.commit(user.uid, { ...plan, sets, listRemove }, own, () => gen === s.gen);
       if (gen !== s.gen) return;
       s.lineage.synced(cloud.docs);
-      s.lineage.synced(plan.sets);
+      s.lineage.synced(sent.sets); // what got through: a résumé held back is only in this browser
       s.readAt = now();
 
       // Applied to the store as it is now (R8-2). The watcher then compares it with the merged list,
       // so it sends what was edited, added or deleted while the batch was on its way. `versions`:
-      // the copies the cloud holds now — a résumé held back keeps the cloud's own.
-      const cloudCopy = new Map(cloud.docs.map((r) => [r.id, r.updatedAt]));
-      const versions = Object.fromEntries(plan.merged.map((r) => [r.id, held.has(r.id) ? cloudCopy.get(r.id) : r.updatedAt])
-        .filter(([, v]) => Number.isFinite(v)));
+      // the copies the cloud holds now — a résumé that did not get through keeps the cloud's own.
+      const cloudCopy = new Map([...cloud.docs, ...sent.sets].map((r) => [r.id, r.updatedAt]));
+      const versions = Object.fromEntries(plan.merged.map((r) => [r.id, cloudCopy.get(r.id)]).filter(([, v]) => Number.isFinite(v)));
       store.applyCloudSync({ uid: user.uid, snapshot: own, merged: plan.merged, handled: plan.handled, before: planAt, versions, unstash: Boolean(stash) });
       s.prevResumes = plan.merged;
       s.initialSyncDone = true;

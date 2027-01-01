@@ -139,10 +139,12 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       const sending = flush.writes.length || deletes.length
         ? flushOnce(flush, { commit: (uid, plan) => held.commit(uid, plan, source, current) })
         : null;
-      s.lineage.synced(flush.writes);
       handedOver();
       putBack([...copies, ...back]);
       const sent = await sending;
+      // Noted once the server has answered, and only what got through: a résumé it refused, noted as
+      // sent, looked unchanged here, and another device's edit replaced the only copy of this one's.
+      if (sent && current()) s.lineage.synced(sent.sets);
       // The cloud has them: the store stops keeping them for the next first sync, which would send
       // them again — over a restore another device made since (R8-1).
       if (deletes.length) store.forgetDeletions(deletes, sentAt, user.uid);
