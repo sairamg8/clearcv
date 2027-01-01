@@ -111,15 +111,16 @@ export function jobFormValues(job, now = new Date()) {
 
 /**
  * The form's values once the user picks `status`. On a new job's form an applied date that is
- * still the prefill (blank or today) follows the status: blank for Saved, today past it (J-10).
- * A date the user chose, or an existing job's, is theirs.
+ * still the prefill follows the status: none for Saved, today past it when there is none (J-10).
+ * The prefill is today, or `filledIn`, the day the form opened with: midnight may have passed
+ * since, and that day stayed on a Saved job. A date the user chose, or an existing job's, is theirs.
  */
-export function withFormStatus(values, status, { isNew = false, now = new Date() } = {}) {
+export function withFormStatus(values, status, { isNew = false, filledIn = '', now = new Date() } = {}) {
   const next = { ...values, status };
+  if (!isNew) return next;
   const today = todayLocalISO(now);
-  if (isNew && (values.appliedDate === '' || values.appliedDate === today)) {
-    next.appliedDate = hasApplied(status) ? today : '';
-  }
+  if (hasApplied(status)) next.appliedDate = values.appliedDate || today;
+  else if ([today, filledIn].includes(values.appliedDate)) next.appliedDate = '';
   return next;
 }
 

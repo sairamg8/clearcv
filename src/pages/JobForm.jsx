@@ -74,7 +74,7 @@ function JobFormBody({ store, auth }) {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   // A new job's untouched applied date follows the status: none for Saved (J-10).
-  const setStatus = v => setForm(f => withFormStatus(f, v, { isNew: !isEdit }));
+  const setStatus = v => setForm(f => withFormStatus(f, v, { isNew: !isEdit, filledIn: start.appliedDate }));
   const canSave = Boolean((form.company || '').trim() || (form.role || '').trim());
   const backPath = isEdit && existing ? `/jobs/${encodeURIComponent(id)}` : '/jobs';
   const confirm = useConfirmOptional();
