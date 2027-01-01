@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "CPWT-CV",
-  "short_name": "CPWT-CV",
+  "name": "ClearCV",
+  "short_name": "ClearCV",
   "description": "Résumés, cover letters and a job tracker, in your browser.",
   "start_url": "/",
   "scope": "/",
