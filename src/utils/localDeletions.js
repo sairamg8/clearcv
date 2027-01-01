@@ -18,9 +18,9 @@
 // at its next sign-in (V2VF1S-1).
 // An entry stays until the account's cloud has the deletion: a flush that sent it forgets it
 // (R8-1), and so does a restore. The first sync sends one only when the account's copy is not
-// newer than the version deleted: a deletion made offline must never remove an edit made later
-// on another device (R8-0). An entry with no version (an older build's) cannot be checked, so it
-// is never sent.
+// newer than the version deleted, nor another device's edit by the versions known here
+// (cloudSyncPlan.js): a deletion made offline must never remove an edit made later on another
+// device (R8-0). An entry with no version (an older build's) cannot be checked, so it is never sent.
 
 const isInfo = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
 const ownerOf = (i) => (typeof i?.owner === 'string' && i.owner ? i.owner : null);

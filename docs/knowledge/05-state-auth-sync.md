@@ -164,7 +164,7 @@ equality only, never by clock. The store keeps the cloud's versions it last knew
 | When | What happens |
 |------|--------------|
 | A flush finds a copy in the cloud this page never saw (another device edited it since) | both kept: this page's copy under its id, the other one as a new résumé **"<name> (conflict copy)"** — on every device; its id comes from the résumé and the other device's version, so two tabs that find the same conflict write one copy (R5-HUNT6) |
-| A deletion made from a copy older than the cloud's | not sent: the newer copy comes back (as R8-0 at a first sync) |
+| A deletion made from a copy older than the cloud's | not sent: the newer copy comes back (as R8-0 at a first sync, which also goes by the versions known here, so an edit stamped by a slow clock is kept) |
 | First sync: the copy here is one the cloud had, the cloud's is newer | the cloud's loads, whatever the clocks say |
 | First sync: changed only here (an offline edit, one held back), the cloud's copy still one this browser knows | the copy here is written, whatever the clocks say |
 | First sync: changed on both sides (an offline edit, even across a reload; one held back as too large or refused, which counts as sent only once the server took it) | both kept, as above |

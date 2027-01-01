@@ -65,11 +65,12 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  *                taken off the list (R2-029, below)
  *   handled      the ids of the deletions dealt with — the store forgets this account's entries
  *                of them (afterSync); another account's are left out of the merge and kept
- * A deletion is sent only when the cloud's copy is not newer than the version deleted: one made
- * offline or signed out must never remove an edit made later on another device — that edit
- * wins, and the résumé comes back here (R8-0) — nor a restore made since (`restoredAt` after the
- * entry's `at`: a restored original keeps its version, V2W1a-4). An entry with no version is
- * left out of this merge only, never sent, as before 53d6a3b. A flagged résumé is read the same
+ * A deletion is sent only when the cloud's copy is not newer than the version deleted, nor one
+ * made on another device (by `lineage`: its clock may be behind): one made offline or signed out
+ * must never remove an edit made later on another device — that edit wins, and the résumé comes
+ * back here (R8-0) — nor a restore made since (`restoredAt` after the entry's `at`:
+ * a restored original keeps its version, V2W1a-4). An entry with no version is left out of this
+ * merge only, never sent, as before 53d6a3b. A flagged résumé is read the same
  * way: the flag deletes the version it carries, so a copy here edited since (restored, then
  * edited offline) brings it back — written whole, flag and all — instead of being dropped.
  * Before 53d6a3b no deletion was sent at all: the cloud kept the résumés, the store forgot the
@@ -119,8 +120,10 @@ export function planInitialSync({ local = [], deletions = [], cloud = [], cloudD
     handled.push(id);
     const doc = byId.get(id);
     const live = Boolean(doc) && !doc.deleted && !cloudDeletedSet.has(id);
-    // Edited or restored elsewhere since: that copy wins, and comes back here.
-    if (live && version !== null && ((doc.updatedAt ?? 0) > version || (doc.restoredAt ?? 0) > at)) continue;
+    // Edited or restored elsewhere since: that copy wins, and comes back here. An edit stamped by a
+    // clock behind reads as older than the version deleted; the copies known here tell it apart.
+    if (live && version !== null && ((doc.updatedAt ?? 0) > version || (doc.restoredAt ?? 0) > at
+      || (doc.updatedAt !== version && lineage?.elsewhere(id, doc.updatedAt)))) continue;
     excluded.add(id);
     if (!live || version === null || unsent.includes(id)) continue;
     unsent.push(id);
