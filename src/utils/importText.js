@@ -2454,11 +2454,27 @@ export function resumeFromText(input) {
     }
     return false;
   };
+  // A heading in capitals typed wide, a tab or several blanks between its words ("RESEARCH   EXPERIENCE"): no line of
+  // columns. One the import knows, one named as a section is, or else a word a column after a blank line, and then no
+  // employer and its place over a job's dates, no row of a grid or a list of words. Not two headings side by side.
+  const wideHeading = (l, i, text) => {
+    const cells = text.length <= 60 && text.includes('\t') && isCaps(text) && !/[\d|@]/.test(text) ? text.split('\t') : [];
+    const words = cells.join(' ');
+    if (!cells.length || BULLET.test(l.text)) return false;
+    if (headingType(words)) return true;
+    if (headingType(cells[0])) return false;
+    const wordEach = cells.every((c) => /^[\p{L}&/'’-]+$/u.test(c));
+    if (SECTION_WORD.test(words) && (wordEach || /EXPERIENCES?$/.test(words))) return true;
+    const row = lines[i + 1]?.text.includes('\t') || [1, 2, 3].some((k) => lines[i + k] && dated(lines[i + k]));
+    return wordEach && l.gap && !row && !headingAt.has(i - 1) && !cells.some((c) => BARE_LABEL.test(c))
+      && !['contact', 'skills', 'languages', 'interests'].includes(within);
+  };
   lines.forEach((l, i) => {
     if (i <= nameAt) return;
     if (l.hint === 'heading') inEntry = false;
     else if (l.hint === 'entry' || l.hint === 'role') inEntry = true;
-    const text = l.text.replace(/\s*:$/, '').trim();
+    const asTyped = l.text.replace(/\s*:$/, '').trim();
+    const text = wideHeading(l, i, asTyped) ? asTyped.replace(/\t/g, ' ') : asTyped;
     const plain = !BULLET.test(l.text) && !/\t|\s\|\s|@/.test(text) && text.length <= 48 && !/[.!?,;]$/.test(text);
     let type = null;
     // Right under its own heading ("REFERENCES") the remark is that section's text.
