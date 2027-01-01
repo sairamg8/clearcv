@@ -811,12 +811,42 @@ export function plainTextToHtml(text) {
   return esc(String(text || '').replace(/\r\n?/g, '\n')).replace(/\n/g, '<br>');
 }
 
+/** `html`'s texts in order, a <br> as ''; none when it holds a block, whose edge spaces a browser does not draw. */
+function inlineTexts(html) {
+  const texts = [];
+  const todo = [buildTree(html)];
+  while (todo.length) {
+    const node = todo.pop();
+    if (typeof node === 'string') texts.push(node);
+    else if (node.tag === 'br') texts.push('');
+    else if (BLOCK_TAGS.has(node.tag)) return [];
+    else for (let i = node.children.length - 1; i >= 0; i -= 1) todo.push(node.children[i]);
+  }
+  return texts;
+}
+
+/**
+ * ' ' when the first of `texts` starts with a space (`atStart`), or ends with one, else ''. White space with a
+ * line break in it is the clipboard's own layout (Windows puts one on either side of what was copied), no space.
+ */
+function edgeSpace(texts, atStart) {
+  for (const t of texts) {
+    const run = atStart ? t.slice(0, t.length - t.trimStart().length) : t.slice(t.trimEnd().length);
+    if (!/[\r\n]/.test(run)) return (atStart ? /^[ \t]/ : /[ \t]$/).test(run) ? ' ' : '';
+    if (run.length < t.length) return '';
+  }
+  return '';
+}
+
 /**
  * Sanitized HTML ready to insert at the caret: a single paragraph is unwrapped so pasting a
- * phrase into a line does not split the line.
+ * phrase into a line does not split the line. A phrase keeps the space at either edge, which the
+ * paragraph it was read as drops: " and mentored" pasted after "Led teams" glued the two words.
  */
 export function sanitizeForInsert(html) {
   const clean = sanitizeRichText(html);
   const single = /^<p>((?:(?!<\/?p[\s>]).)*)<\/p>$/s.exec(clean);
-  return single ? single[1] : clean;
+  if (!single) return clean;
+  const texts = inlineTexts(String(html));
+  return `${edgeSpace(texts, true)}${single[1]}${edgeSpace(texts.reverse(), false)}`;
 }
