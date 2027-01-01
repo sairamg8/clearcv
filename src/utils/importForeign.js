@@ -1,7 +1,7 @@
 // Habits of résumés made elsewhere, turned into the lines the text import (importText.js) reads: columns set apart
 // with blanks, a "Name:" label, an employment type on a line of its own, "B.Tech from … with 78% in 2023". Plain text
 // in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
-import { BULLET, dated, headingType, jobFields, readDateRange } from './importText.js';
+import { BULLET, DEGREE, dated, headingType, jobFields, readDateRange } from './importText.js';
 
 const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 
@@ -120,12 +120,19 @@ export const NAME_DASH = /^\S.{0,39}?(?:\s+\((?:https?:\/\/|www\.)[^)\s]+\))?\s+
 export const isRemark = (text) => !text.includes(',') && text.split(/\s+/).length >= 4 && text.split(/\s+/).filter((w) => /^\p{Ll}+$/u.test(w)).length >= 2;
 
 const FROM_SCHOOL = /^(.{1,80}?)\s+from\s+(.{3,100}?)(?:\s+with\s+(?:an?\s+)?([\d.]+\s*(?:%|c?gpa|\/\s*\d+)?(?:\s*c?gpa)?))?(?:,?\s+in\s+((?:19|20)\d{2}))?\.?$/i;
+/** A degree by its letters ("B.Com", "MCA"), or a school year that stands for one: "XII", "Class X", "10th", "Intermediate". */
+const SHORT_DEGREE = /^(?:Class\s+)?(?:\p{Lu}[\p{L}.]{0,5}\p{Lu}(?!\p{L})|\p{Lu}\.\s?\p{L}|X\b|1[0-2](?:th\b|\+)|Intermediate\b|Matric|(?:(?:Higher|Senior)\s+)?Secondary\b|Graduation\b)/u;
+/** Whether what stands before "from" is a degree, no sentence's words: "Won a research grant", "Received a certificate". */
+const isDegree = (text) => {
+  const at = text.search(DEGREE);
+  return SHORT_DEGREE.test(text) || (at >= 0 && !/(?:^|\s)\p{Ll}/u.test(text.slice(0, at)));
+};
 
 /** "B.Tech (Computer Science) from ABC Institute, Pune with 78% in 2023" as the school, the degree, the year and the grade. */
 export function degreeFromSchool(lines) {
   return lines.flatMap((l) => {
     const m = l.hint || LIST_MARK.test(l.text) || l.text.includes('\t') ? null : FROM_SCHOOL.exec(l.text);
-    if (!m || !(m[3] || m[4])) return [l];
+    if (!m || !(m[3] || (m[4] && isDegree(m[1])))) return [l];
     const grade = m[3] ? [{ text: `Grade: ${m[3].trim()}`, depth: 0, gap: false }] : [];
     return [{ ...l, text: [m[2], m[1], m[4] && `Graduated ${m[4]}`].filter(Boolean).join('\t') }, ...grade];
   });
