@@ -97,7 +97,7 @@ export function CertificationsSection({ section, settings, marginBottom, spaceBe
           return (
             // The date on the name line's LAST line and its baseline, so a name that wraps reads whole (ATS-5).
             <View wrap={false}>
-              <EndRow left={nameLine} leftMin={nameMin}>{endField(dateStr, { fontSize: baseSize, color: dateColor, textAlign, lineHeight: onName }, 8)}</EndRow>
+              <EndRow left={certName || item.issuer || item.credentialId || item.url ? nameLine : null} leftMin={nameMin}>{endField(dateStr, { fontSize: baseSize, color: dateColor, textAlign, lineHeight: onName }, 8)}</EndRow>
             </View>
           );
         }}
@@ -169,7 +169,7 @@ export function ProjectsSection({ section, settings, marginBottom, spaceBefore, 
               <View wrap={false} minPresenceAhead={headerKeep(settings, belowOf(item))} style={{ alignItems: flexAlign, marginBottom: 2 }}>
                 {centered
                   ? <CentredLine first={item.name ? name : null} date={dateStr} dateStyle={dateStyle} sepColor={shade.muted} gap={fieldGap(baseSize)} />
-                  : <EndRow left={name} leftMin={wordRoom([item.name, { fontFamily: font, fontSize: entrySize, fontWeight: 'bold' }])}>{endField(dateStr, dateStyle, fieldGap(baseSize))}</EndRow>}
+                  : <EndRow left={item.name ? name : null} leftMin={wordRoom([item.name, { fontFamily: font, fontSize: entrySize, fontWeight: 'bold' }])}>{endField(dateStr, dateStyle, fieldGap(baseSize))}</EndRow>}
                 {item.technologies || item.url ? (
                   <Text style={{ fontSize: baseSize, color: shade.meta, textAlign }} hyphenationCallback={item.url ? breakLinks : undefined}>
                     {item.technologies}
