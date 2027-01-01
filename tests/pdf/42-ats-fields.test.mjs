@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { setup, teardown, read, render, loadModule, TEMPLATES } from './harness.mjs';
 import { hasPdftotext, pdftotext } from './extractors.mjs';
 import { truthFields, scoreFields, fieldProblems, extractName, pdfjsLineText } from './ats-fields.mjs';
+import { ATS_PROFESSIONAL } from '../../src/constants/atsProfessional.js';
 import { PRESET_IDS, TEMPLATE_PRESETS } from '../../src/constants/templatePresets.js';
 
 before(setup);
@@ -28,12 +29,25 @@ async function readersForFields(bytes) {
 }
 
 /**
- * Every reader's field problems, none set aside. A heading that opens a page keeps its own line under
- * `pdftotext -raw` too: the running header drawn first on every page after the first takes the form feed
- * that joined it to the page before (ATS-7, 66-ats-page-top-heading), so a header loss here is a defect.
+ * Every reader's field problems. A heading that opens a page keeps its own line under `pdftotext -raw` too: the
+ * running header drawn first on every page after the first takes the form feed that joined it to the page before
+ * (ATS-7, 66-ats-page-top-heading), so a header loss here is a defect. A look with no running header (`pageLine`
+ * false: ATS Professional, as a portal read that line into the job that crosses the page, PdfRunningHeader) has the
+ * join back, under -raw alone. It is set aside, and reported, only where reading the form feed as a line break
+ * finds every heading again; any other loss still fails.
  */
-async function problemsOf(bytes, truth) {
-  return (await readersForFields(bytes)).flatMap(([n, text]) => fieldProblems(n, scoreFields(truth, text)));
+async function problemsOf(bytes, truth, t, { pageLine = true } = {}) {
+  const found = [];
+  for (const [n, text] of await readersForFields(bytes)) {
+    const headerLost = (p) => p.endsWith('section header(s) undetected');
+    const joined = !pageLine && n.includes('-raw')
+      && !fieldProblems(n, scoreFields(truth, String(text).replace(/\f/g, '\n'))).some(headerLost);
+    for (const p of fieldProblems(n, scoreFields(truth, text))) {
+      if (joined && headerLost(p)) t.diagnostic(`${p}: a heading opens a page, and this look prints no page line`);
+      else found.push(p);
+    }
+  }
+  return found;
 }
 
 describe('every single-column template imports as clean fields', () => {
@@ -59,7 +73,7 @@ describe('every design imports as clean fields', () => {
       const { withTemplate } = await loadModule('/src/utils/templateSwitch.js');
       const r = withTemplate(DEMO_RESUMES.find((x) => x.template === engine), engine, id);
       assert.equal(r.settings.templatePreset, id);
-      assert.deepEqual(await problemsOf(await render(r), truthFields(r), t), []);
+      assert.deepEqual(await problemsOf(await render(r), truthFields(r), t, { pageLine: id !== ATS_PROFESSIONAL }), []);
     });
   }
 });
