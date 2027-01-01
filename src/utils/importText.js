@@ -8,6 +8,7 @@
 //
 // Pure: no DOM, no file reading, relative imports only, so Node's test runner loads it as it is.
 import { NAME_DASH, REFERENCES_REMARK, REPORTED_TO, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName, nameUnderColumn } from './importForeign.js';
+import { readableCategories } from './importSkillCase.js';
 import { newId } from './ids.js';
 import { BASE_COVER_LETTER } from './defaultDataContent.js';
 import { SECTION_TYPE_DEFAULTS } from './defaultDataSectionTypes.js';
@@ -2663,7 +2664,7 @@ export function resumeFromText(input) {
     // A heading with nothing under it keeps its words (R4-IMP-03): an unknown one is no section of its own.
     if (!body.length) { if (type === 'custom') other.push(title); return; }
     let items;
-    if (type === 'skills') items = skillsOf(body);
+    if (type === 'skills') items = readableCategories(skillsOf(body));
     else if (type === 'languages') items = languagesOf(body);
     else if (type === 'interests') {
       const all = body.map((l) => l.text.replace(BULLET, '')).join(', ').split(/\s*[,;\t•·|]\s*/).filter(Boolean);
