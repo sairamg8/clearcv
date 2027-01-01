@@ -10,7 +10,9 @@
 //     offline, or held back as too large) is kept aside for that account (`stashed`), off the
 //     dashboard and out of every other account's sync, and its next first sync sends it
 //     (cloudSyncEngine.js) — nothing typed is lost;
-//   - its deletions still waiting stay as they are: they are that account's (localDeletions.js).
+//   - its deletions still waiting stay as they are: they are that account's (localDeletions.js). The
+//     version its cloud had of each is kept aside, or an edit another device makes of it meanwhile could
+//     only be told by its time, and one stamped by a slow clock was deleted at the next sign-in.
 // A list no account synced (syncedUid null: made signed out) is this browser's own and joins
 // whoever signs in, as before; a build with no cloud never syncs one, and keeps it — its only copy.
 // Plain functions over the store's state: useResumeSyncActions runs them, the engine reads them.
@@ -28,13 +30,14 @@ export function leaveAccount(state, uid) {
   const versions = isMap(state.cloudVersions) ? state.cloudVersions : {};
   const unsent = (state.resumes || []).filter((r) => isResume(r) && versions[r.id] !== r.updatedAt);
   const stashed = { ...(isMap(state.stashed) ? state.stashed : {}) };
-  if (unsent.length) {
+  const waiting = (Array.isArray(state.deletedIds) ? state.deletedIds : []).filter((id) => Number.isFinite(versions[id]));
+  if (unsent.length || waiting.length) {
     const was = stashOf(state, uid) || { resumes: [], versions: {} };
     const ids = new Set(unsent.map((r) => r.id));
-    const known = unsent.filter((r) => Number.isFinite(versions[r.id])).map((r) => [r.id, versions[r.id]]);
+    const known = [...ids, ...waiting].filter((id) => Number.isFinite(versions[id])).map((id) => [id, versions[id]]);
     stashed[uid] = {
       resumes: [...was.resumes.filter((r) => !ids.has(r.id)), ...unsent],
-      // The cloud's copy each one was changed from: its next first sync tells another device's
+      // The cloud's copy each one was changed or deleted from: its next first sync tells another device's
       // edit made meanwhile from this one's (cloudSyncLineage.js, R2-004).
       versions: { ...was.versions, ...Object.fromEntries(known) },
     };
@@ -42,11 +45,12 @@ export function leaveAccount(state, uid) {
   return { ...state, resumes: [], activeId: null, syncedUid: null, cloudVersions: {}, stashed };
 }
 
-/** Account `uid`'s résumés kept aside when its list left: { resumes, versions }, or null — none. */
+/** What was kept aside for account `uid` when its list left: { resumes, versions }, or null — nothing. */
 export function stashOf(state, uid) {
   const entry = isMap(state?.stashed) ? state.stashed[uid] : null;
   const resumes = Array.isArray(entry?.resumes) ? entry.resumes.filter(isResume) : [];
-  return resumes.length ? { resumes, versions: isMap(entry.versions) ? entry.versions : {} } : null;
+  const versions = isMap(entry?.versions) ? entry.versions : {};
+  return resumes.length || Object.keys(versions).length ? { resumes, versions } : null;
 }
 
 /** The `stashed` field without account `uid`'s entry: its résumés are in its list again. */

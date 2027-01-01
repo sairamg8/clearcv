@@ -181,8 +181,9 @@ When that account signs out — or another signs in while the list is still the 
 leaves the browser: what the account's cloud holds goes (its next sign-in brings it back); a change
 that cloud lacks (typed within the pause, offline, or held back as too large) is kept aside for it
 (`stashed[uid]`), off the dashboard and out of every other account's sync, and sent at its next
-first sync. Its waiting deletions stay (they are its own). A list no account synced (made signed
-out) still joins whoever signs in; a build with no cloud keeps its list (its only copy).
+first sync. Its waiting deletions stay (they are its own), and the version its cloud had of each is kept
+aside too, so that sync keeps an edit another device made meanwhile whatever its clock said. A list no
+account synced (made signed out) still joins whoever signs in; a build with no cloud keeps its list (its only copy).
 
 ## Demo accounts — the owner's ORIGINAL résumés always come back
 
