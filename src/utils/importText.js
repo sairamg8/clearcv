@@ -2485,7 +2485,8 @@ export function resumeFromText(input) {
       else if (seen && l.gap && titleCase(text) && SECTION_WORD.test(text) && !ROLE.test(text) && !SUBHEADING.test(text)
         && !/\d/.test(text) && text.split(/\s+/).length <= 5 && (/experiences?$/i.test(text) || !lines[i + 1] || lines[i + 1].gap)) type = 'custom';
       // First in the file too where it is named as one is, after a blank line: "RESEARCH EXPERIENCE" went into the summary.
-      else if ((seen || (l.gap && SECTION_WORD.test(text))) && isCaps(text) && !capsEntry(l, i) && !/\d/.test(text) && text.replace(/[^\p{L}]/gu, '').length >= 4 && text.split(/\s+/).length <= 5 && !BARE_LABEL.test(text)) type = 'custom';
+      // Not right under the name, where "HEAD OF CUSTOMER SERVICE" is the job title, over the contacts.
+      else if ((seen || (l.gap && i > nameAt + 1 && SECTION_WORD.test(text))) && isCaps(text) && !capsEntry(l, i) && !/\d/.test(text) && text.replace(/[^\p{L}]/gu, '').length >= 4 && text.split(/\s+/).length <= 5 && !BARE_LABEL.test(text)) type = 'custom';
       if (!type && isCaps(text) && capsEntry(l, i)) capsOver = true;
     }
     if (type) { headingAt.set(i, { type, title: text }); seen = true; inEntry = false; within = type; capsOver = false; }
