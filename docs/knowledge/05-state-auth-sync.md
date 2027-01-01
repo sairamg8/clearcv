@@ -32,8 +32,9 @@ not heard twice.
   deleted in either stays deleted whatever the other tab did to it, and the order is the one the tab that
   moved entries gave (the later writer's if both did); lists of words (hidden fields) as sets; a text both
   tabs changed keeps both changes when they touch different parts of it (compared as the common prefix and
-  suffix of each change against `base`), two insertions at one point in the order of their writers; a leaf
-  both tabs changed to different values, or changes of one text that overlap, go to the later writer (the
+  suffix of each change against `base`), two insertions at one point in the order of their writers unless they
+  would run into one word; a leaf both tabs changed to different values (a day, a colour, an id, a choice is
+  taken whole: `PICKED`), or changes of one text that overlap or would make one word, go to the later writer (the
   résumé's `updatedAt`, then its JSON as the tie-break), so that both tabs weigh the same two copies the same
   way and end on the same résumé. A merge that is neither copy is stamped one past the later `updatedAt`
   (cloud sync versions a résumé by it). A part nobody changed here keeps its object, so no preview is rebuilt.

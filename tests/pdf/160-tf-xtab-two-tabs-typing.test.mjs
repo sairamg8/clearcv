@@ -63,7 +63,7 @@ describe('two tabs typing in one résumé at once (typing-freeze 5)', () => {
     assertConverged(assert, t);
   }));
 
-  it('both tabs type at the very same place: both texts are kept, in the same order in both tabs', () => twoTabs(async (t, a, b) => {
+  it('both tabs type a word at the very same place: the word of the one who typed last stands, in both tabs', () => twoTabs(async (t, a, b) => {
     const text = a.resume().personal.summary;
     await a.edit((s) => s.updatePersonal('summary', `AAA${text}`));
     await t.tick(5);
@@ -74,7 +74,7 @@ describe('two tabs typing in one résumé at once (typing-freeze 5)', () => {
     await t.quiesce();
     const summary = a.resume().personal.summary;
     assert.equal(b.resume().personal.summary, summary, 'the two tabs read the same');
-    assert.equal(summary, 'AAABBB[A:][B:][C:]', 'the later writer\'s text after the earlier one\'s');
+    assert.equal(summary, 'BBB[A:][B:][C:]', 'the later writer\'s word, never the letters of both');
     assertConverged(assert, t);
   }));
 

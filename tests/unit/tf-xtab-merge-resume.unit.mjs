@@ -88,11 +88,11 @@ test('text: changes to different parts of one string are both kept', () => {
   assert.equal(text('Casey Example', 'Dr. Casey Example', 'Casey Example Jr.'), 'Dr. Casey Example Jr.');
   assert.equal(text('one two three', 'ONE two three', 'one two THREE'), 'ONE two THREE');
   assert.equal(text('abcdef', 'abdef', 'abcdXf'), 'abdXf', 'a deletion and an edit elsewhere');
-  assert.equal(text('ab', 'aXb', 'aYb'), 'aXYb', 'two insertions at one point: the later writer\'s second');
-  assert.equal(text('ab', 'aXb', 'aYb', [30, 20]), 'aYXb');
+  assert.equal(text('ab', 'aXb', 'aYb'), 'aYb', 'two insertions at one point of a word: the later writer\'s word');
+  assert.equal(text('ab', 'aXb', 'aYb', [30, 20]), 'aXb');
   assert.equal(text('abc def', 'abc DEF', 'ABC def'), 'ABC DEF');
   assert.equal(text('Hello', 'Hello A', 'Hello B'), 'Hello A B');
-  assert.equal(text('', 'x', 'y'), 'xy');
+  assert.equal(text('', 'x', 'y'), 'y');
   assert.equal(text('Casey Example', 'Cas Example', 'Casey Examp'), 'Cas Examp', 'two cuts in different places');
 });
 
