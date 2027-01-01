@@ -59,12 +59,15 @@ const EMPLOYMENT_LINE = new RegExp(`^(?:${EMPLOYMENT})$`, 'i');
 const EMPLOYMENT_PIECE = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})(?=\\s+[·•|]\\s|\\t|$)`, 'i');
 /** What can be all a job says of its employer ("Self-employed") or of its title ("Internship"). */
 const EMPLOYMENT_FIELD = /^(?:internship|apprenticeship|self-employed)$/i;
+/** "Reporting Manager: Pat Example": whom the job reported to, no title of its own. */
+export const REPORTED_TO = /^(?:(?:reporting|line|direct|immediate)\s+(?:manager|supervisor|officer|head|lead|director)|supervisor)(?:['’]s)?(?:\s+name)?\s*:\s*\S/i;
 
 /**
  * A job's lines with its employment type ("Full-time", LinkedIn's) taken out and kept on its dated line (`types`), whose
  * entry's text it leads: on a line of its own, or after the employer ("Bluebird · Full-time"), it was read as the employer.
  * With no dated line near it, it stays where it is, and so does a "Self-employed" or an "Internship" that is the job's
- * only employer or title, or a "Freelance" that is its only employer.
+ * only employer or title, or a "Freelance" that is its only employer. A "Reporting Manager: …" right over the job's dates
+ * goes the same way: it was read as the title.
  */
 export function employmentTypes(lines) {
   // The nearest dated line over or under line `i`, not past a list, nor past a blank line but where `gaps` says so. Four
@@ -80,13 +83,14 @@ export function employmentTypes(lines) {
   const onlyField = (type, from, to) => {
     let at = from;
     while (at > 0 && from - at < 4 && !lines[at].gap && !BULLET.test(lines[at - 1].text) && !dated(lines[at - 1])) at -= 1;
-    const others = lines.slice(at, to + 1).flatMap((l) => jobFields(l.text)).filter((p) => !EMPLOYMENT_LINE.test(p));
+    const others = lines.slice(at, to + 1).flatMap((l) => jobFields(l.text)).filter((p) => !EMPLOYMENT_LINE.test(p) && !REPORTED_TO.test(p));
     return others.length < 2 && (EMPLOYMENT_FIELD.test(type) || freelanceFor(type, others[0]));
   };
+  const overDates = (i) => Boolean(lines[i + 1] && !lines[i + 1].gap && readDateRange(lines[i + 1].text.split(/\t|\s[|·•]\s/)[0]));
   const rest = lines.map((l) => l.text); // each line without its type, null for one that was its type alone
   const types = lines.map(() => []);
   lines.forEach((l, i) => {
-    const alone = !l.hint && EMPLOYMENT_LINE.test(l.text);
+    const alone = !l.hint && (EMPLOYMENT_LINE.test(l.text) || (REPORTED_TO.test(l.text) && !dated(l) && overDates(i)));
     const piece = alone || BULLET.test(l.text) ? null : EMPLOYMENT_PIECE.exec(l.text);
     if (!alone && !piece) return;
     const under = alone && i > 0 && !BULLET.test(lines[i - 1].text) && dated(lines[i - 1]);

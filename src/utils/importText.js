@@ -7,7 +7,7 @@
 // section; and every line the reading cannot place lands in a custom section, as text to review.
 //
 // Pure: no DOM, no file reading, relative imports only, so Node's test runner loads it as it is.
-import { NAME_DASH, REFERENCES_REMARK, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName, nameUnderColumn } from './importForeign.js';
+import { NAME_DASH, REFERENCES_REMARK, REPORTED_TO, blankColumns, certificateTails, datesThenText, degreeFromSchool, employmentTypes, isRemark, labelledName, nameUnderColumn } from './importForeign.js';
 import { newId } from './ids.js';
 import { BASE_COVER_LETTER } from './defaultDataContent.js';
 import { SECTION_TYPE_DEFAULTS } from './defaultDataSectionTypes.js';
@@ -2139,9 +2139,10 @@ function entriesOf(type, lines, aside) {
         const spaced = n.gap && n.loose && pieces(n.text).length === 1 && (ROLE.test(n.text) || (type === 'education' && DEGREE.test(n.text)))
           && (info[i + 1] ? info[i + 1].bullet : type === 'education');
         // "Clients: Acme, Globex" under a job is its text, no employer. But "Senior Consultant: Financial Services" under
-        // an employer with no title yet is the title: a role among other words ("Supervisor: Pat Example" is a label).
+        // an employer with no title yet is the title: a role among other words ("Supervisor: Pat Example" is a label, and
+        // so is "Reporting Manager: Pat Example").
         const label = /^\p{Lu}[^:\t\d]{1,30}(?=:\s)/u.exec(n.text)?.[0] ?? '';
-        const titled = /\S\s+\S/.test(label) && ROLE.test(label) && !ROLE.test(L.text) && !titleOver(L);
+        const titled = /\S\s+\S/.test(label) && ROLE.test(label) && !REPORTED_TO.test(n.text) && !ROLE.test(L.text) && !titleOver(L);
         const about = JOB.has(type) && label && !titled && !JOB_LABEL.test(n.text) && !EMPLOYER_LABEL.test(n.text) && !ROLE_LABEL.test(n.text);
         if (!about && !n.bullet && (!n.gap || spaced) && !n.date && n.hint !== 'entry' && n.text.length <= 100 && !/[.!?]$/.test(n.text)
           && !titleOfNext(L, n) && !(schoolOver(L) && !(pieces(n.text).length === 1 && PLACE.test(n.text)))) { header.push(n); i += 1; }
