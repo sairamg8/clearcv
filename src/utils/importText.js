@@ -2446,7 +2446,8 @@ export function resumeFromText(input) {
     const text = l.text.replace(/\s*:$/, '').trim();
     const plain = !BULLET.test(l.text) && !/\t|\s\|\s|@/.test(text) && text.length <= 48 && !/[.!?,;]$/.test(text);
     let type = null;
-    if (REFERENCES_REMARK.test(l.text)) type = 'custom';
+    // Right under its own heading ("REFERENCES") the remark is that section's text.
+    if (REFERENCES_REMARK.test(l.text)) type = headingAt.get(i - 1)?.type === 'custom' ? null : 'custom';
     else if (hinted) {
       if (l.hint === 'heading') type = headingType(text) || 'custom';
       else if (!l.hint && plain && !(inEntry && ownPart(text, i)) && (isCaps(text) || l.ruled) && !marked.has(headingType(text))) type = headingType(text);
