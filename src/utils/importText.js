@@ -1118,6 +1118,10 @@ const isMetaLine = (text) => { const p = pieces(text); return p.length > 0 && p.
 
 /** Words a job title holds, and a company's name rarely does: which of two fields is the role. */
 const ROLE = /\b(engineer|developer|programmer|manager|director|lead|head|intern|analyst|designer|consultant|specialist|scientist|officer|assistant|associate|coordinator|architect|administrator|admin|president|vp|founder|co-founder|owner|teacher|professor|lecturer|researcher|nurse|technician|accountant|writer|editor|producer|representative|supervisor|executive|advisor|adviser|strategist|principal|chief|cto|ceo|cfo|coo|partner|fellow|trainee|apprentice|volunteer|tutor|mentor|chair|secretary|treasurer|clerk|agent|operator|instructor|coach|counselor|therapist|physician|attorney|paralegal|sales|marketer|recruiter|contractor|freelancer|freelance)s?\b/i;
+/** A trade ROLE has no word for, by its ending: "Photographer", "Journalist", "Translator". Not "The Economist". */
+const TRADE = /^(?!the\s).*(?:ist|ician|ographer|writer|ator)$/i;
+/** Whether `text` is "Freelance" where it names a job's employer: beside the job's title, or with no `other` field. */
+export const freelanceFor = (text, other = '') => /^freelance$/i.test(text) && (!other || ROLE.test(other) || TRADE.test(other));
 /** Every role word in a text, for whether each is plural (sectionLeads). */
 const ROLE_ALL = new RegExp(ROLE.source, 'gi');
 export const DEGREE = /\b(b\.?\s?[ase]\.?|b\.?sc|bsc|b\.?tech|b\.?eng|beng|bba|bfa|bcom|m\.?\s?[ase]\.?|m\.?sc|msc|m\.?tech|m\.?eng|meng|mba|mfa|mpa|mph|msw|mphil|dphil|pharmd|ph\.?\s?d|phd|doctor(?:ate)?|bachelor'?s?|master'?s?|associate'?s?|diploma|certificate|high school|a-?levels?|gcse|degree|hnd|llb|llm|md|jd)\b/i;
@@ -1391,6 +1395,7 @@ function placeAfterComma(text, company = false) {
 
 /** Whether of two fields the first is the role: true, false, or null when neither's words say. */
 function roleLeadsOf(a, b) {
+  if (freelanceFor(a, b) !== freelanceFor(b, a)) return freelanceFor(b, a);
   if (ROLE.test(a) !== ROLE.test(b)) return ROLE.test(a);
   // With no role word on either side, a company's legal ending names the company: "Barista — Blue Bottle, LLC".
   if (CORPORATE.test(a) !== CORPORATE.test(b)) return CORPORATE.test(b);
@@ -1399,7 +1404,7 @@ function roleLeadsOf(a, b) {
 
 /** Two fields in the order the file printed them, `roleLeads` whether the role comes first when neither's words say. */
 function roleFirst(a, b, roleLeads) {
-  if (!b) return ROLE.test(a || '') ? [a, ''] : ['', a];
+  if (!b) return ROLE.test(a || '') && !freelanceFor(a) ? [a, ''] : ['', a];
   return (roleLeadsOf(a, b) ?? roleLeads) ? [a, b] : [b, a];
 }
 
@@ -1779,13 +1784,15 @@ function entriesOf(type, lines, aside) {
     // line is that job's own title (entriesOf), no employer over grouped roles. Before, the title
     // became the company and the company the role, and the next job took the same company.
     const [field = ''] = datedFields(L.text);
-    if (!timeline && pieces(b.text).length === 1 && ROLE.test(b.text) && !ROLE.test(field)) return null;
+    // "Freelance" over a title's dated line is the employer, whatever is over it.
+    const freelance = freelanceFor(b.text, field);
+    if (!timeline && !freelance && pieces(b.text).length === 1 && ROLE.test(b.text) && !ROLE.test(field)) return null;
     let found = null;
     // Word's: the employer, and its place on the line under it.
     // (Not over a Timeline role's date: there "Acme Corp" / "Senior Engineer" over a date is one job's title.)
     if (!timeline && one(a) && one(b) && over(a, b) && starts(a)) found = { n: 2, company: a.text, place: b.text };
     // Right after a list, only a line that is plainly an employer and its place: not a sentence ending the job above.
-    else if ((b.gap || !info[b.index - 1] || pieces(b.text).length === 2) && starts(b) && pieces(b.text).length <= 2 && !(timeline && titleish(a) && over(a, b))) {
+    else if ((b.gap || !info[b.index - 1] || pieces(b.text).length === 2 || freelance) && starts(b) && pieces(b.text).length <= 2 && !(timeline && titleish(a) && over(a, b))) {
       // The PDF's: the employer, its place at the line's right end.
       const [company, place = ''] = pieces(b.text);
       found = { n: 1, company, place };
