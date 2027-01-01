@@ -1,7 +1,7 @@
 # 06 — Templates and Export
 
-See the [live career portal results](../ats/live-portal-results.md) for recommended export settings,
-field comparisons across PDF, DOCX and ATS text, and the remaining portal verification work.
+See the [live portal results](../ats/live-portal-results.md) for how Workday and other portals
+read PDF and Word exports, which fields they missed, and what to check before submitting.
 
 ## Templates
 
