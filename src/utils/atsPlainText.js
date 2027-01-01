@@ -23,7 +23,7 @@ const RULE = '----------------------------------------';
 const LINK_KEYS = new Set(CONTACT_FIELDS.filter(({ link }) => link).map(({ key }) => key));
 
 /** A paragraph typed as a bullet ("• …", "- …"), not "-5%": printed as the list item it reads as. */
-const TYPED_BULLET = /^[•\-*–—◦▪▸‣⁃]\s+/;
+export const TYPED_BULLET = /^[•\-*–—◦▪▸‣⁃]\s+/;
 
 /**
  * Rich text (a description, the summary) as the lines the PDF prints, in its order, through the

@@ -1,6 +1,7 @@
 import { ATS_PROFESSIONAL, applicationSection } from '@/constants/atsProfessional';
 import { defaultSettings } from '@/utils/defaultData';
 import { standardizeSectionsForAts } from '@/utils/atsChecker';
+import { TYPED_BULLET } from '@/utils/atsPlainText';
 import { CONTACT_FIELDS, contactHref } from '@/utils/contacts';
 import { printedEntries, sectionPrints } from '@/utils/entryPrints';
 import { hasRichText, parseRichText, sanitizeRichText, serializeRichBlocks } from '@/utils/richText';
@@ -80,6 +81,20 @@ function labelledLine(runs) {
   return LABELLED_LIST.test(text.slice(text.lastIndexOf('\n') + 1).trimStart());
 }
 
+// A line pasted from a PDF viewer starts with its own "•". The list item draws one, so the typed one goes.
+function withoutTypedBullet(runs) {
+  const text = runs.map((run) => run.text).join('');
+  const line = text.trimStart();
+  const mark = TYPED_BULLET.exec(line);
+  if (!mark) return runs;
+  let cut = text.length - line.length + mark[0].length;
+  return runs.map((run) => {
+    const kept = { ...run, text: run.text.slice(cut) };
+    cut = Math.max(0, cut - run.text.length);
+    return kept;
+  }).filter((run) => run.text);
+}
+
 // Workday drops a last line such as "Tech: React, Node.js" from the last job, but keeps it as a list item.
 function listLabelledLines(item) {
   if (!item.description) return item;
@@ -97,7 +112,7 @@ function listLabelledLines(item) {
     if (!lines.some(labelledLine)) return block;
     changed = true;
     return lines.map((runs) => labelledLine(runs)
-      ? { ...block, runs, marker: '•', indent: 1, startList: true }
+      ? { ...block, runs: withoutTypedBullet(runs), marker: '•', indent: 1, startList: true }
       : { ...block, runs });
   });
   return changed ? { ...item, description: serializeRichBlocks(blocks, item.description) } : item;
