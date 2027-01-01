@@ -93,6 +93,20 @@ export function sortOut(local, docs, lineage, copyId = conflictId) {
 }
 
 /**
+ * The cloud's copies (`docs`) a first sync was to load (its `merged` list has them) that the store never
+ * took, as { id: version }: their résumés were typed in, deleted or put back here (`current`) since the plan
+ * read the list (`snapshot`), and afterSync leaves those as they are. Nobody here has seen such a copy, so
+ * the version is the one the change was made from: the cloud's as the store last knew it (`versions`), else
+ * the snapshot's, else 0, no copy's. The change's own flush then finds the cloud's copy to be another device's.
+ */
+export function neverTaken({ docs, snapshot, merged, current, versions }) {
+  const [was, planned, now] = [snapshot, merged, current].map((list) => new Map(list.map((r) => [r.id, r.updatedAt])));
+  return Object.fromEntries(docs
+    .filter(({ id, updatedAt: v }) => planned.get(id) === v && was.get(id) !== now.get(id) && was.get(id) !== v && now.get(id) !== v)
+    .map(({ id }) => [id, versions?.[id] ?? was.get(id) ?? 0]));
+}
+
+/**
  * One flush against the server's copies of what it sends (`docs`: those that exist). Returns
  *   writes   `writes` — each still written: a copy made on another device goes on as a new résumé
  *   copies   those copies (conflictCopy): written in the same batch, and added to the store

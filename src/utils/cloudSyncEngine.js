@@ -12,7 +12,7 @@ import { deletionEntries } from '@/utils/localDeletions';
 import { backoff, failureReport } from '@/utils/cloudSyncRetry';
 import { createHeld } from '@/utils/cloudSyncHeld';
 import { createQueue, emptyQueue } from '@/utils/cloudSyncQueue';
-import { createLineage } from '@/utils/cloudSyncLineage';
+import { createLineage, neverTaken } from '@/utils/cloudSyncLineage';
 import { stashOf } from '@/utils/cloudSyncLeave';
 
 /**
@@ -257,7 +257,16 @@ export function createCloudSync({
       const listRemove = plan.listRemove.filter((id) => sets.some((r) => r.id === id) || !plan.sets.some((r) => r.id === id));
       const sent = await held.commit(user.uid, { ...plan, sets, listRemove }, own, () => gen === s.gen);
       if (gen !== s.gen) return;
-      s.lineage.synced(cloud.docs);
+      // A copy the store will not take, its résumé changed here while the batch was on its way, is not
+      // seen here: marked so, the change was written over another device's edit with no conflict copy.
+      // The record keeps the copy the change was made from.
+      const live = store.getState();
+      const unseen = neverTaken({
+        docs: cloud.docs, snapshot: own, merged: plan.merged, current: live.resumes,
+        versions: live.syncedUid === user.uid ? live.cloudVersions : null,
+      });
+      s.lineage.base(unseen);
+      s.lineage.synced(cloud.docs.filter((r) => !(r.id in unseen)));
       s.lineage.synced(sent.sets); // what got through: a résumé held back is only in this browser
       s.readAt = now();
 
@@ -265,7 +274,7 @@ export function createCloudSync({
       // so it sends what was edited, added or deleted while the batch was on its way. `versions`:
       // the copies the cloud holds now — a résumé that did not get through keeps the cloud's own.
       const cloudCopy = new Map([...cloud.docs, ...sent.sets].map((r) => [r.id, r.updatedAt]));
-      const versions = Object.fromEntries(plan.merged.map((r) => [r.id, cloudCopy.get(r.id)]).filter(([, v]) => Number.isFinite(v)));
+      const versions = Object.fromEntries(plan.merged.map((r) => [r.id, unseen[r.id] ?? cloudCopy.get(r.id)]).filter(([, v]) => Number.isFinite(v)));
       store.applyCloudSync({ uid: user.uid, snapshot: own, merged: plan.merged, handled: plan.handled, before: planAt, versions, unstash: Boolean(stash) });
       s.prevResumes = plan.merged;
       s.initialSyncDone = true;
