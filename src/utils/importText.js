@@ -74,6 +74,12 @@ const RULE = /^\s*[-=_─━—–]{3,}\s*$/;
 
 const clean = (s) => blankColumns(String(s ?? '').replace(/[^\S\t\n]/g, ' ')).replace(/[   ]/g, ' ').replace(/[​­]/g, '').replace(/[^\S\t\n]+/g, ' ').replace(/ *\t[\t ]*/g, '\t').trim();
 
+/** A line's text, and whether blanks alone set its columns apart (clean() has made them tabs). */
+const cleaned = (s) => {
+  const text = clean(s);
+  return text.includes('\t') && !String(s).includes('\t') ? { text, blanks: true } : { text };
+};
+
 /** A line that starts at a tab, has no other, and has a character that is no white space after it (not /^\t[^\t]*\S[^\t]*$/, which tried every split of a long line). */
 const startsAtTab = (text) => text[0] === '\t' && text.indexOf('\t', 1) === -1 && /\S/.test(text);
 
@@ -101,12 +107,12 @@ function toLines(input) {
       const lines = String(l.text ?? '').split('\n');
       const atEnd = (text) => lines[0].includes('\t') && startsAtTab(text) && ![SCHOOL, DEGREE, ROLE].some((re) => re.test(text));
       return lines.map((text, i) => ({
-        text: clean(text), hint: i ? (atEnd(text) ? 'end' : undefined) : l.hint, depth: i ? 0 : (l.depth || 0), ...(l.links?.length ? { links: l.links } : {}),
+        ...cleaned(text), hint: i ? (atEnd(text) ? 'end' : undefined) : l.hint, depth: i ? 0 : (l.depth || 0), ...(l.links?.length ? { links: l.links } : {}),
         ...(l.fields && !i ? { fields: l.fields } : {}),
         ...(l.loose && !i ? { loose: true } : {}),
       }));
     }
-    return [{ text: clean(l), depth: indentOf(l) }];
+    return [{ ...cleaned(l), depth: indentOf(l) }];
   });
 }
 
@@ -2558,7 +2564,10 @@ export function resumeFromText(input) {
   const head = lines.slice(0, firstHeading);
   if (head.length) {
     const nameLine = head[Math.min(nameAt, head.length - 1)];
-    const [name, ...more] = headerPieces(nameLine.text);
+    // "CASEY   EXAMPLE", the blanks between its words typed wide: one name, with no job title beside it.
+    const named = headerPieces(nameLine.text);
+    const oneName = nameLine.blanks && named.every((p) => /^\p{L}[\p{L}.'’-]*$/u.test(p)) && !ROLE.test(named.at(-1));
+    const [name, ...more] = oneName ? [named.join(' ')] : named;
     personal.name = tamed(name || '');
     const rest = [...head.slice(0, nameAt), ...(more.length ? [{ text: more.join('\t') }] : []), ...head.slice(nameAt + 1)];
     // The job title is the next line, or the one field set beside the name on its line (Compact's

@@ -1,23 +1,27 @@
 // Habits of résumés made elsewhere, turned into the lines the text import (importText.js) reads: columns set apart
 // with blanks, a "Name:" label, an employment type on a line of its own, "B.Tech from … with 78% in 2023". Plain text
 // in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
-import { readDateRange } from './importText.js';
+import { headingType, readDateRange } from './importText.js';
 
 const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 
 /** What parts two fields or two dates, blanks around it: "|", "·", "–", "to". No field of its own. */
 const MARK = /(\S) +([|•·◆⋅∙▪/~\u2010-\u2015\u2212-]|to|until|through) +(?=\S)/gi;
 const GAP = /([^\s:]) {3,}(?=\S)/g;
+/** "W O R K   E X P E R I E N C E": one letter at a time, the wide gaps between its words. */
+const LETTER_SPACED = /^\s*\p{L}(?: +\p{L}){3,}\s*$/u;
 
 /**
  * A line whose columns are set apart with blanks — "Charge Nurse, ICU          June 2019 – Present", "03/2020 – present
  * Product Manager, Zeta" — with a tab at each, as a PDF's or Word's columns come. The blanks were taken for one, and the
- * date was no longer the line's own. Not in a list item, nor after a label's colon, nor in justified text (many such gaps).
+ * date was no longer the line's own. Not in a list item, nor after a label's colon, nor in justified text (many such gaps),
+ * nor in a heading typed wide ("WORK   EXPERIENCE").
  * Labels lined up before their colon ("Email         : a@b.co", or a tab there) keep their values.
  */
 export function blankColumns(typed) {
   const text = typed.replace(/(\S)(?:\t| [ \t])[ \t]*:[ \t]*/g, '$1 : ');
   if (!/\S {2}/.test(text) || LIST_MARK.test(text)) return text;
+  if (LETTER_SPACED.test(text) || (!/\d/.test(text) && headingType(text))) return text;
   const joined = text.replace(MARK, '$1 $2 ');
   const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(joined);
   const dated = Boolean(led && readDateRange(led[1]));
