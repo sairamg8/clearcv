@@ -10,6 +10,7 @@
 // The Firestore calls take the SDK's functions (`fs`: doc, getDocFromServer, runTransaction — and
 // collection, getDocsFromServer for unpublishDeleted), so the
 // tests run this very code against tests/pdf/fake-firestore.mjs.
+import { withPresetPrints } from '@/constants/atsProfessional';
 import { newId } from '@/utils/ids';
 import { replaceTags } from '@/utils/tagText';
 import { CONTACT_FIELDS, CONTACT_KEYS } from '@/utils/contacts';
@@ -47,10 +48,11 @@ const printedPersonal = (personal) => Object.fromEntries(PERSONAL_KEYS.filter((k
  * The design as the PDF reads it: the saved designs and the name of the look last applied
  * (useResumeDesignActions) print nothing, and an uploaded icon for a contact hidden with its eye
  * prints no more than the contact does, so none of them is copied — nor, saved or deleted, makes
- * the copy look out of date.
+ * the copy look out of date. What ATS Professional's name does print is copied as settings
+ * (withPresetPrints): without it the copy's dates and page line were not the résumé's.
  */
 function printedSettings(settings, hiddenFields) {
-  const { myDesigns: _designs, templatePreset: _preset, ...out } = settings;
+  const { myDesigns: _designs, templatePreset: _preset, ...out } = withPresetPrints(settings);
   const hidden = new Set(Array.isArray(hiddenFields) ? hiddenFields : []);
   const icons = settings.customContactIcons;
   if (icons && typeof icons === 'object' && hidden.size) {
