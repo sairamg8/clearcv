@@ -264,7 +264,8 @@ original even when it was marked here and deleted before a flush sent the mark. 
 résumé was an original is decided by the copy deleted: the write queue tracks it (`queueChanges`
 → `kept`), and so does the store's deletion record (`deletedInfo[id].keep`) for the first sync; an
 older build's entry falls back to the cloud copy's mark. The first sync treats flagged ids like
-deletion-list ids (excluded from the merge, local copies too, unless edited since) and hands the
+deletion-list ids (excluded from the merge, local copies too, unless edited since: newer, or an edit
+the cloud never had by the versions this browser knows) and hands the
 flagged originals, flag stripped, to the restore. A restore rewrites the whole doc, which drops
 the flag; a restored original that is on the deletion list (removed outright by an older build)
 comes off it in the same batch. Outside a demo account a flagged doc is removed at the first sync

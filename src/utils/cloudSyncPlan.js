@@ -89,7 +89,13 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  */
 export function planInitialSync({ local = [], deletions = [], cloud = [], cloudDeleted = [], demoAccount = false, uid = null, lineage = null }) {
   const localById = new Map(local.filter(hasId).map((r) => [r.id, r]));
-  const editedSince = (doc) => (localById.get(doc.id)?.updatedAt ?? 0) > (doc.updatedAt ?? 0);
+  // Newer than the flagged copy, or a version the cloud never had of one it is known to have had: the
+  // time alone took an edit stamped by a slow clock for an older copy, and dropped it with the résumé.
+  const editedSince = (doc) => {
+    const mine = localById.get(doc.id)?.updatedAt;
+    return (mine ?? 0) > (doc.updatedAt ?? 0)
+      || Boolean(Number.isFinite(mine) && mine !== doc.updatedAt && lineage?.knows(doc.id) && !lineage.isSynced(doc.id, mine));
+  };
   const oldSamples = demoAccount ? cloud.filter((r) => hasId(r) && r.deleted && isSampleId(r.id) && !isOriginal(r) && !editedSince(r)) : [];
   const purged = oldSamples.filter(isUntouchedSample).map((r) => r.id);
   const revived = new Set(oldSamples.filter((r) => !isUntouchedSample(r)).map((r) => r.id));
@@ -141,7 +147,7 @@ export function planInitialSync({ local = [], deletions = [], cloud = [], cloudD
 
   const live = docs.filter((r) => !r.deleted && !excluded.has(r.id));
   const { pulled, ours, copies } = lineage ? sortOut(local.filter(hasId), live, lineage) : { pulled: new Set(), ours: new Set(), copies: [] };
-  const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !ours.has(r.id)), excluded);
+  const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !r.deleted && !ours.has(r.id)), excluded);
   // `!(>=)`: a copy with no time of its own, on either side, is written.
   const sets = merged.filter((r) => { const c = byId.get(r.id); return !c || c.deleted || revived.has(r.id) || ours.has(r.id) || !(c.updatedAt >= r.updatedAt); });
   return { merged, sets, flags, marks, hardDeletes, listAdd: hardDeletes, listRemove: listRemove.filter((id) => merged.some((r) => r.id === id)), handled };
