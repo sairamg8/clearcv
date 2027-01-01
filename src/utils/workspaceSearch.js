@@ -3,8 +3,10 @@
 // shell hands it the board store's list (tests/unit/tracker-views.unit.mjs,
 // tests/unit/r5-hunt4-quick-search-exact-key.unit.mjs).
 import { issueKey } from './boardModel.js';
+import { foldText } from './boardQuery.js';
 
-const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Text as it is compared: as a project's own search does, accents aside, and with one blank between words. */
+const norm = (s) => foldText(s).replace(/\s+/g, ' ').trim();
 
 /**
  * Up to `limit` results for `query` in `boards`: `[{ kind: 'project' | 'issue', id, title,

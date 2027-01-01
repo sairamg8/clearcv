@@ -8,7 +8,7 @@ import { withSearchParam } from '@/hooks/useUrlState';
 import { BoardStorageNotice } from '@/components/board/BoardStorageNotice';
 import { CreateProjectDialog } from '@/components/board/CreateProjectDialog';
 import { ProjectAvatar } from '@/components/board/ProjectTabs';
-import { issueCounts } from '@/utils/boardQuery';
+import { foldText, issueCounts } from '@/utils/boardQuery';
 import { relativeTime } from '@/utils/uiFormat';
 
 /**
@@ -42,9 +42,9 @@ export function Boards() {
   };
   const closeCreate = () => (createFromList ? navigate(-1) : setCreating(null));
   const [query, setQuery] = useState('');
-  const q = query.trim().toLowerCase();
+  const q = foldText(query).trim();
   const rows = store.boards
-    .filter((b) => !q || (b.title || '').toLowerCase().includes(q) || (b.key || '').toLowerCase().includes(q))
+    .filter((b) => !q || foldText(b.title).includes(q) || foldText(b.key).includes(q))
     .sort((a, b) => Number(b.starred) - Number(a.starred) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   const open = (b, view = '') => navigate(`/boards/${encodeURIComponent(b.id)}${view}`);
 
