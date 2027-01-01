@@ -9,8 +9,10 @@ const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
  * A line whose columns are set apart with blanks — "Charge Nurse, ICU          June 2019 – Present", "03/2020 – present
  * Product Manager, Zeta" — with a tab at each, as a PDF's or Word's columns come. The blanks were taken for one, and the
  * date was no longer the line's own. Not in a list item, nor after a label's colon, nor in justified text (many such gaps).
+ * Labels lined up before their colon ("Email         : a@b.co", or a tab there) keep their values.
  */
-export function blankColumns(text) {
+export function blankColumns(typed) {
+  const text = typed.replace(/(\S)(?:\t| [ \t])[ \t]*:[ \t]*/g, '$1 : ');
   if (!/\S {2}/.test(text) || LIST_MARK.test(text)) return text;
   const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(text);
   const line = led && readDateRange(led[1]) ? `${led[1]}\t${text.slice(led[0].length)}` : text;
