@@ -25,7 +25,10 @@ export function registerShellWorker(env, g = globalThis) {
   if (!shouldRegister(env, where)) return false;
   const start = () => {
     try {
-      g.navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => unregisterAll(g));
+      g.navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(() => {
+        // The page is up: the worker may now keep the rest of the build for offline (sw.js: keepAll).
+        g.navigator.serviceWorker.ready?.then((r) => r.active?.postMessage('keep-all'));
+      }, () => unregisterAll(g));
     } catch {
       unregisterAll(g);
     }

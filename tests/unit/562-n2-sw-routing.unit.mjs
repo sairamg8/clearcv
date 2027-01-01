@@ -8,6 +8,7 @@
 // classic script; here it runs in Node against a fake service-worker scope (each import is a fresh copy).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 const ORIGIN = 'https://cv.example';
 const realFetch = globalThis.fetch;
@@ -25,7 +26,7 @@ const pathOf = (input) => new URL(typeof input === 'string' ? input : input.url,
 const HTML = '<!doctype html><link rel="modulepreload" href="/assets/react-AbCd1234.js"><link rel="stylesheet" href="/assets/index-Zy9_x-12.css"><script type="module" src="/assets/index-Q1w2E3r4.js"></script>';
 
 /** Loads public/sw.js as a service worker would: `site(path, request)` answers the network; returns the fakes. */
-async function load(site) {
+async function load(site, edit = null) {
   const listeners = {};
   const stores = new Map();
   const calls = { fetches: [], skipWaiting: 0, claim: 0, unregister: 0 };
@@ -60,7 +61,9 @@ async function load(site) {
     if (answer instanceof Error) throw answer;
     return answer;
   };
-  await import(`../../public/sw.js?copy=${++copies.n}`);
+  // `edit`: the worker's source as a build stamps it (the list of its files), run in the same fakes.
+  if (edit) (0, eval)(edit(fs.readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8')));
+  else await import(`../../public/sw.js?copy=${++copies.n}`);
   const api = globalThis.__cpwtShell;
   const run = async (type, event = {}) => {
     const e = { waits: [], waitUntil(p) { this.waits.push(p); }, respondWith(p) { this.answer = p; this.responded = true; }, ...event };
@@ -326,4 +329,26 @@ test('kill switch: the question is sent with no cache, so a stale answer cannot 
   const w = await load((p, _req, i) => { if (p === '/sw-kill') init = i; return online()(p); });
   await w.run('activate');
   assert.equal(init.cache, 'no-store');
+});
+
+test('keep-all: once a page is up the rest of the build is kept too; a file that fails is asked for again (SWEEP-03)', async () => {
+  // Before, only the files the first page asked for were kept: offline, the editor or an export never opened broke the page.
+  const files = ['/assets/Editor-AbCd1234.js', '/assets/pdfWorker-AbCd1234.js', '/assets/Gone-AbCd1234.js'];
+  let down = true;
+  const w = await load((p) => {
+    if (p === files[2]) return res(HTML);
+    if (p === files[1] && down) return new TypeError('Failed to fetch');
+    return online()(p);
+  }, (source) => source.replace('var FILES = [];', `var FILES = ${JSON.stringify(files)};`));
+  await w.run('install');
+  await w.run('activate');
+  await w.run('message', { data: 'something else' });
+  assert.equal(w.stores.get(w.api.CACHE).has(files[0]), false);
+  await w.run('message', { data: 'keep-all' });
+  assert.equal(w.stores.get(w.api.CACHE).has(files[0]), true);
+  down = false;
+  await w.run('message', { data: 'keep-all' });
+  assert.equal(w.stores.get(w.api.CACHE).has(files[1]), true);
+  assert.equal(w.stores.get(w.api.CACHE).has(files[2]), false, 'the page the site answers a missing file with is no file');
+  assert.equal(w.calls.fetches.filter((p) => p === files[0]).length, 1, 'a kept file is not fetched again');
 });

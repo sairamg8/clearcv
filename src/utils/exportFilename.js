@@ -20,7 +20,11 @@ function filePart(value) {
     .map((c) => (c < ' ' || c === '\x7f' || RESERVED.has(c) ? '-' : c)).join('')
     .replace(/[-_]{2,}/g, (m) => (m.includes('-') ? '-' : '_'));
   // 60 characters, not UTF-16 units: an emoji at the cut is kept whole or left out.
-  return [...safe].slice(0, 60).join('').replace(/^[-_.]+|[-_.]+$/g, '');
+  // Two 114-byte parts, a separator, optional _resume for a device name and
+  // _cover_letter.docx fit a 255-byte filename. encodeInto stops at a whole code point.
+  const part = [...safe].slice(0, 60).join('');
+  const { read } = new TextEncoder().encodeInto(part, new Uint8Array(114));
+  return part.slice(0, read).replace(/^[-_.]+|[-_.]+$/g, '');
 }
 
 /**

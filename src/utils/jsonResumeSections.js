@@ -48,6 +48,9 @@ function interestName(e) {
  */
 const REFERENCE_FIELDS = Object.keys(SECTION_TYPE_DEFAULTS.references('ref').items[0]).filter((k) => k !== 'id' && k !== 'name');
 
+const referenceText = (item) => [lines([item.jobTitle, item.company], ', '), item.relationship, lines([item.email, item.phone], ' | ')].filter(Boolean).join('\n');
+
+
 /**
  * An education's, project's or volunteering role's current flag (R2-150), out to the file and back:
  * without it a trip lost "Present" and the entry printed its start date alone. Only a flag the file
@@ -210,7 +213,7 @@ export const SECTION_KEYS = {
       url: item.url || '',
       expiry: isoDate(item.expiry),
       credentialId: item.credentialId || '',
-      urlLabel: item.urlLabel || '',
+      urlLabel: item.url ? item.urlLabel || '' : '',
     }),
     in: each((c) => ({
       id: newId('cert'),
@@ -283,17 +286,20 @@ export const SECTION_KEYS = {
     // for any tool; the fields themselves ride beside it and come back as they were.
     out: (item) => ({
       name: item.name || '',
-      reference: [lines([item.jobTitle, item.company], ', '), item.relationship, lines([item.email, item.phone], ' | ')].filter(Boolean).join('\n'),
+      reference: referenceText(item),
       ...Object.fromEntries(REFERENCE_FIELDS.map((k) => [k, item[k] || ''])),
     }),
     // Another builder's reference is a name and a quote: the quote prints under the name, in Relationship.
     in: each((r) => {
-      const own = REFERENCE_FIELDS.some((k) => k in r);
+      const fields = Object.fromEntries(REFERENCE_FIELDS.map((k) => [k, text(r[k])]));
+      const quote = text(r.reference);
+      if (quote && quote !== referenceText(fields) && quote !== fields.relationship) {
+        fields.relationship = lines([fields.relationship, quote], '\n');
+      }
       return {
         id: newId('ref'),
         name: text(r.name),
-        ...Object.fromEntries(REFERENCE_FIELDS.map((k) => [k, own ? text(r[k]) : ''])),
-        ...(own ? {} : { relationship: text(r.reference) }),
+        ...fields,
       };
     }),
   },

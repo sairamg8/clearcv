@@ -51,3 +51,24 @@ it('round trips labelled jobs across pages and keeps education, skills and certi
     assert.match(result[1].description, /Tech:\s+React, SQL/);
   }
 });
+
+it('recognizes a final technology line inside an existing bullet without nesting lists', async () => {
+  const { applicationCopy } = await loadModule('/src/utils/applicationCopy.js');
+  const description = '<ul><li>Delivered UI.<br>Tech: React, TypeScript</li></ul>';
+  const cv = resume({ sections: [experience([{ description }]), section('skills', [{ skills: 'SQL' }])] });
+  const copy = applicationCopy(cv, { workday: true });
+  assert.equal(copy.sections[1].title, 'Technical Skills');
+  assert.equal(copy.sections[0].items[0].description, description);
+});
+
+it('uses the final printed legacy bullet to separate skills from the last job', async () => {
+  const { applicationCopy } = await loadModule('/src/utils/applicationCopy.js');
+  for (const [description, bullets, expected] of [
+    ['Built UI.', ['Tech: React, SQL', '  '], 'Technical Skills'],
+    ['<p>Tech: React, SQL</p><p><br></p>', [], 'Technical Skills'],
+    ['Tech: React, SQL', ['Built UI.'], 'Skills'],
+  ]) {
+    const cv = resume({ sections: [experience([{ description, bullets }]), section('skills', [{ skills: 'SQL' }])] });
+    assert.equal(applicationCopy(cv, { workday: true }).sections[1].title, expected);
+  }
+});

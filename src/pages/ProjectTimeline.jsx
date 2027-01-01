@@ -57,7 +57,7 @@ function Row({ board, issue, span, from, depth = 0, open, onToggle, onOpen }) {
         <button type="button" onClick={() => onOpen(key)} className="min-w-0 flex-1 truncate text-left text-sm text-cv-ink hover:underline">
           <span className="mr-1.5 text-cv-muted">{key}</span>{issue.title}
         </button>
-        <Lozenge tone={cat} className="hidden xl:inline-flex">{statusColumn(board, issue)?.title}</Lozenge>
+        <Lozenge tone={cat} className="max-xl:hidden">{statusColumn(board, issue)?.title}</Lozenge>
       </div>
       <div className="relative shrink-0" style={{ width: DAYS * DAY_W }}>
         {span && clippedWidth > 0 && (

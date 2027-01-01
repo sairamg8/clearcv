@@ -7,7 +7,9 @@
 import { forgetRecovery, pendingRecovery, rememberRecovery } from '../utils/storageBackup.js';
 import { keepUnsaved } from '../utils/unsavedJobs.js';
 import { BOARDS_KEY } from '../constants/boards.js';
-import { addressableBoards } from '../utils/normalizeBoard.js';
+import { mergeResume } from '../utils/mergeResume.js';
+import { saveChain } from '../utils/saveChain.js';
+import { addressableBoards, completeBoard } from '../utils/normalizeBoard.js';
 import { readRaw, readStoredBoards, writeBoards } from '../utils/boardStorage.js';
 import { BOARDS_SYNC_KEY, forgetSynced } from '../utils/collectionSyncMeta.js';
 
@@ -18,11 +20,21 @@ let stored = null;
 let initialized = false;
 /** The stored value this tab last wrote or took: a tab coming back compares it with storage (B-01). */
 let lastRaw = null;
+let chain = saveChain();
+
+/** A project changed in two tabs: both tabs' issues and edits; two issues given one number get numbers of their own (completeBoard). */
+const mergeBoard = (was, mine, theirs) => {
+  const merged = mergeResume(was, mine, theirs);
+  return merged === mine || merged === theirs ? merged : completeBoard(merged);
+};
 
 /** Save `boards`: null when it reached storage, else the error. */
 function persist(boards) {
-  const { raw, error } = writeBoards(boards);
-  if (!error) lastRaw = raw;
+  const { raw, error } = writeBoards(boards, (body) => chain.sign(body, readRaw()));
+  if (!error) {
+    lastRaw = raw;
+    chain.held(raw, boards);
+  }
   return error;
 }
 
@@ -81,7 +93,8 @@ function takeOtherTabsList() {
   // first load (init) — boards left out here are not deleted ones.
   const { boards: incoming, recovery: found } = readStoredBoards({ backup: true });
   if (found) forgetSynced(BOARDS_SYNC_KEY);
-  const kept = keepUnsaved(incoming, snapshot().boards, stored);
+  const kept = keepUnsaved(incoming, snapshot().boards, chain.seen(lastRaw) ?? stored, mergeBoard);
+  chain.held(lastRaw, incoming);
   const boards = kept === incoming ? incoming : addressableBoards(kept);
   stored = incoming;
   const persistError = boards === incoming ? null : persist(boards);
@@ -161,6 +174,7 @@ export function _resetBoardStoreForTest() {
   current = null;
   stored = null;
   lastRaw = null;
+  chain = saveChain();
   initialized = false;
   listeners.clear();
 }

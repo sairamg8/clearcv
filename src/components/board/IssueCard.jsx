@@ -31,17 +31,18 @@ export function IssueCardView({ card, issueKey, done = false, overlay = false, m
       <p className={cx('pr-6 text-sm leading-5 break-words text-cv-ink line-clamp-3', done && 'text-cv-muted')}>{card.title || 'Untitled'}</p>
       {(labels.length > 0 || card.epic) && (
         <div className="flex flex-wrap items-center gap-1">
-          {card.epic && <EpicLozenge title={card.epic.title} className="max-w-[12rem]" />}
-          {labels.slice(0, MAX_LABELS).map((l) => <LabelPill key={l.id} label={l} className="max-w-[9rem]" />)}
+          {card.epic && <EpicLozenge title={card.epic.title} className="max-w-[min(100%,12rem)]" />}
+          {labels.slice(0, MAX_LABELS).map((l) => <LabelPill key={l.id} label={l} className="max-w-[min(100%,9rem)]" />)}
           {labels.length > MAX_LABELS && (
             <span className="text-[11px] font-medium text-cv-faint" title={labels.slice(MAX_LABELS).map((l) => l.name).join(', ')}>+{labels.length - MAX_LABELS}</span>
           )}
         </div>
       )}
-      <div className="flex min-h-5 items-center gap-2">
+      {/* It wraps: a late card with a checklist, comments and points had no room for its key, which lay under the date. */}
+      <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
         <IssueTypeIcon type={card.type} />
         <span className={cx('shrink-0 text-[12px] font-semibold text-cv-muted', done && 'line-through decoration-ink-subtlest')}>{issueKey}</span>
-        <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+        <span className="flex min-w-0 grow items-center justify-end gap-2">
           {card.due && <DatePill value={card.due} done={done} size="sm" />}
           {checklist.length > 0 && (
             <span title={`Checklist: ${ticked} of ${checklist.length} done`} className={cx('inline-flex items-center gap-0.5 text-[11px] font-medium', ticked === checklist.length ? 'text-loz-done-ink' : 'text-cv-faint')}>

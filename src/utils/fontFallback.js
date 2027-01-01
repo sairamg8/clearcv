@@ -89,8 +89,22 @@ export function chosenWebFont(settings) {
   return font && font.id !== 'notosans' ? font.label : null;
 }
 
+const LETTERS = 'Letters such as ';
+
+/**
+ * What stands for a font in the notice when the PDF has letters no loaded font draws: 株式会社 or شركة offline, whose
+ * font comes from the web. They print as garbage, and nothing said so. The first few of them, as written.
+ */
+export const lettersLost = (codePoints) => `${LETTERS}“${codePoints.slice(0, 4).map((cp) => String.fromCodePoint(cp)).join(' ')}”`;
+
+/** Is `font`, as the notice holds it, lost letters (lettersLost)? */
+export const isLettersLost = (font) => font.startsWith(LETTERS);
+
 /** What the editor says while `font` could not be loaded. */
 export function fontFallbackMessage(font, online = true) {
+  if (isLettersLost(font)) {
+    return `${font} print wrongly: their font could not be loaded. ${online ? 'Try again in a moment' : 'Go back online'} before you export.`;
+  }
   return online
     ? `${font} could not be loaded — the PDF uses Noto Sans in its place.`
     : `${font} could not be loaded — the PDF uses Noto Sans until you are back online.`;

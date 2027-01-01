@@ -9,6 +9,8 @@ import { withHiddenFieldsEmptied } from '@/utils/entryPrints';
 import { downloadBlob } from '@/utils/download';
 import { withPrintablePhotos } from '@/utils/printableImage';
 import { facesBorrowed, noteBuild } from '@/utils/fontFallback';
+import { DatesBeside } from '@/templates/pdf/shared/roomContext';
+import { datesBeside } from '@/utils/datePlacement';
 import { templateId } from '@/constants/templates';
 import { BULLET_STYLES, DEFAULT_BULLET_STYLE, bulletStyleOf } from '@/utils/richText';
 
@@ -85,7 +87,7 @@ const withBulletStyle = (element, settings) => React.createElement(BulletStyle.P
 /** `element` drawn with the résumé's Design → Lists and Links (PdfLinkStyle's LinkStyle: the style and the accent, R2-147). */
 const withListsAndLinks = (element, settings) => withBulletStyle(React.createElement(LinkStyle.Provider, {
   value: { style: settings?.linkStyle, accent: settings?.accentColor, plain: settings?.plainText },
-}, element), settings);
+}, React.createElement(DatesBeside.Provider, { value: datesBeside(settings) }, element)), settings);
 
 /**
  * Warm caches used by Export PDF: fonts and the template chunk.

@@ -13,7 +13,7 @@ clearcv/
 ├── docs/
 │   ├── ats/                   # anonymized live career-portal parsing results
 │   └── knowledge/             # how the app works (this folder)
-├── public/                    # favicon, icons, sw.js (offline shell), start-retry.js (reloads a page whose files are late after a deploy)
+├── public/                    # favicon, icons, manifest.webmanifest (install as an app), sw.js (offline: the whole build), start-retry.js (reloads a page whose files are late after a deploy)
 ├── src/
 │   ├── main.jsx               # StrictMode + createHashRouter (a data router) + RouterProvider
 │   ├── App.jsx                # the app's state: store, account, sync, demo restore
@@ -56,6 +56,8 @@ clearcv/
 │   │                          # (shared/PdfLevel.jsx: Languages' Dots / Bar; PdfLinkStyle.js: Design → Links)
 │   └── utils/
 │       ├── normalizeResume.js, dataVersion.js, defaultData*.js, starter*.js  # the data model
+│       ├── saveChain.js        # which save a stored list was made over: two tabs writing at once
+│       ├── importForeign.js    # habits of résumés made elsewhere, as lines the text import reads
 │       ├── letters.js, newResume.js  # a new letter / a new résumé from one of the user's résumés
 │       ├── pdfExportReactPDF.js                                      # PDF render + download
 │       ├── templatePicker.js   # Design → Template's cards, built from the table, designs and saved designs

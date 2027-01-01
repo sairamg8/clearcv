@@ -6,6 +6,7 @@ import { ACTION_VERBS, WEAK_PHRASE_REPLACEMENTS, hasMetric, leadsWithActionVerb,
 import { ATS_TIER_POINTS, atsRating, hasHeaderControls, inMixedColumns, inSidebarColumn, templateId, templateLabel, TEMPLATE_PICKER } from '../constants/templates.js';
 import { resolveSection } from '../templates/pdf/shared/templateSectionDefaults.js';
 import { groupsRoles, roleGroups } from './roleGroups.js';
+import { POSTING_FILLER, languageStops, otherSpellings } from './postingWords.js';
 
 // The ATS plain-text export lives in its own module; the ATS tab and Export menu import it from here.
 export { generateAtsPlainText } from './atsPlainText.js';
@@ -419,12 +420,23 @@ const APOSTROPHES = /[\u2018\u2019\u02BC\u2032\uFF07]/g;
 /** A contraction's tail: "we'll", "they're", "I've", "she'd", "I'm", "isn't" (R4-CL-02). */
 const CONTRACTION = /^\p{L}+'(?:ll|re|ve|d|m)$|n't$/iu;
 
+/** Where a script with no spaces meets a Latin word or a figure: "ReactとTypeScript" is two names, not one word. */
+const SCRIPT_EDGE = new RegExp(`(?<=[\\p{Script=Latin}\\p{N}+#])(?=${UNSPACED.source})|(?<=${UNSPACED.source})(?=[\\p{Script=Latin}\\p{N}])`, 'gu');
+const splitScripts = (text) => (UNSPACED.test(text) ? text.replace(SCRIPT_EDGE, ' ') : text);
+
+/** The words that can name a skill in a run of such a script: not the particles and endings between them. */
+const NAMING = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const unspacedWords = (run) => (UNSPACED.test(run) ? wordsOf(run).filter((w) => NAMING.test(w)) : [run]);
+
 /**
  * A case-insensitive search for `keyword` as a whole word or phrase: boundaries of Unicode letters,
- * as the keywords are read — with `\w` the keyword "rich" was found inside "Zürich" (R2-023).
+ * as the keywords are read — with `\w` the keyword "rich" was found inside "Zürich" (R2-023). `loose`: a phrase
+ * however it is joined, "front-end" for "front end" and "CI / CD" for "CI/CD".
  */
-function wholeWord(keyword) {
-  const esc = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function wholeWord(keyword, { loose = false } = {}) {
+  let esc = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (loose) esc = esc.replace(/[\s-]+/g, '[\\s-]+').replace(/\//g, '\\s*/\\s*');
+  if (UNSPACED.test(keyword)) return new RegExp(esc, 'iu'); // written with no space beside it: it has no boundary to ask for
   // A leading dot is its own boundary: ".NET" is found in "ASP.NET", never in "net".
   const lead = keyword.startsWith('.') ? ''
     : /^[\p{L}\p{M}\p{N}_]/u.test(keyword) ? '(?<![\\p{L}\\p{M}\\p{N}_])' : '(?<!\\S)';
@@ -583,20 +595,23 @@ export function extractJobKeywords(jobDescriptionText) {
   // The posting is composed and its addresses blanked once, and the phrase finds below read the same
   // text: each did both on its own, and on a pasted multi-megabyte posting the pair cost a second or
   // more of the page's one thread (typing-freeze: 5.7 MB paste).
-  const text = blankPostingAddresses(jobDescriptionText.normalize('NFC'));
+  const text = blankPostingAddresses(splitScripts(jobDescriptionText.normalize('NFC')));
   const clean = text
     .replace(APOSTROPHES, "'")
     .replace(/[^\p{L}\p{M}\p{N}_\s+#.'-]/gu, ' ')
     .replace(/\s+/g, ' ');
 
-  const tokens = clean.split(' ');
+  const tokens = clean.split(' ').flatMap(unspacedWords);
+  const small = languageStops(tokens.map((t) => trimTrailingNonWord(t).toLowerCase()));
   const counts = new Map();
   const casingMap = new Map();
 
   for (const raw of tokens) {
-    const word = jobKeywordOf(raw);
-    if (!word) continue;
+    const read = jobKeywordOf(raw);
+    if (!read) continue;
+    const word = small.bare(read);
     const lower = word.toLowerCase();
+    if (POSTING_FILLER.has(lower) || small.isSmall(lower)) continue;
     // Keep capitalization if it looks like an acronym or tech (AWS, SQL, CI/CD, React)
     counts.set(lower, (counts.get(lower) || 0) + 1);
     casingMap.set(lower, chooseBestCasing(word, casingMap.get(lower)));
@@ -669,7 +684,7 @@ export function matchResumeWithJob(resume, jobDescriptionText) {
   if (!jdKeywords.length) return null;
 
   // Composed, as the keywords are read (extractJobKeywords).
-  const read = (text) => text.normalize('NFC').replace(APOSTROPHES, "'").toLowerCase();
+  const read = (text) => splitScripts(text.normalize('NFC').replace(APOSTROPHES, "'").toLowerCase());
   const resumeCorpus = read(extractResumeCorpus(resume));
   // A keyword that starts with a dot (".NET") is found after letters too, as in "ASP.NET", and so
   // at the end of any .net address: it is looked for without the résumé's e-mail and web addresses,
@@ -683,9 +698,10 @@ export function matchResumeWithJob(resume, jobDescriptionText) {
     const lowerKw = kw.toLowerCase();
     // A whole word, a phrase too: found with a bare includes, "system design" was matched by
     // "ecosystem design" (R5-HUNT1-ats-jd-phrase-substring-match).
-    const isPresent = wholeWord(lowerKw).test(lowerKw.startsWith('.')
+    // Under another spelling too (otherSpellings): "ReactJS" was missing from a résumé that says "React.js".
+    const isPresent = [lowerKw, ...otherSpellings(kw)].some((form) => wholeWord(form, { loose: true }).test(form.startsWith('.')
       ? (wordsCorpus ??= read(extractResumeCorpus(resume, { addresses: false })))
-      : resumeCorpus);
+      : resumeCorpus));
 
     if (isPresent) {
       matched.push(kw);
@@ -877,18 +893,18 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     contactPts += 4;
     results.categories.contact.items.push({
       id: 'name', status: 'pass', text: 'Full Name detected (First & Last Name)',
-      detail: `Name: "${nameTrimmed}" is well-formatted for candidate identity parsing.`,
+      detail: `"${nameTrimmed}" prints as a first and a last name. Check both boxes after autofill.`,
     });
   } else if (nameWords.length === 1) {
     contactPts += 2;
     results.categories.contact.items.push({
       id: 'name', status: 'warn', text: 'Incomplete name detected',
-      detail: 'Provide both First and Last Name so ATS can populate candidate profile fields correctly.',
+      detail: 'Give both a first and a last name: application forms ask for each.',
     });
   } else {
     results.categories.contact.items.push({
       id: 'name', status: 'fail', text: 'Missing or invalid candidate name',
-      detail: 'A full first and last name is mandatory for all ATS candidate tracking systems.',
+      detail: 'Application forms ask for a first and a last name.',
     });
   }
 
@@ -897,17 +913,17 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     contactPts += 4;
     results.categories.contact.items.push({
       id: 'email', status: 'pass', text: 'Valid professional email address',
-      detail: `Email "${p.email}" will parse reliably across all job portals.`,
+      detail: `"${p.email}" is a complete address. Check the email box after autofill.`,
     });
   } else if (hiddenByUser(p, 'email')) {
     results.categories.contact.items.push({
       id: 'email', status: 'fail', text: 'Email address is hidden on the résumé',
-      detail: `Workday and Greenhouse require a valid email to link your application. ${HIDDEN_DETAIL}`,
+      detail: `Employers answer to it, and application forms ask for it. ${HIDDEN_DETAIL}`,
     });
   } else {
     results.categories.contact.items.push({
       id: 'email', status: 'fail', text: 'Missing or invalid email address',
-      detail: 'Workday and Greenhouse require a valid email to link your application.',
+      detail: 'Employers answer to it, and application forms ask for it.',
     });
   }
 
@@ -957,7 +973,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     contactPts += 3;
     results.categories.contact.items.push({
       id: 'location', status: 'pass', text: 'Location specified (City, State / Country)',
-      detail: `Location "${loc}" allows ATS geographic proximity filtering.`,
+      detail: `"${loc}" says where you are. Check the city box after autofill.`,
     });
   } else if (loc.length > 0) {
     contactPts += 1.5;
@@ -968,12 +984,12 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   } else if (hiddenByUser(p, 'location')) {
     results.categories.contact.items.push({
       id: 'location', status: 'warn', text: 'Location is hidden on the résumé',
-      detail: `Many ATS filter candidates based on location/commute radius. ${HIDDEN_DETAIL}`,
+      detail: `Recruiters often search by place. ${HIDDEN_DETAIL}`,
     });
   } else {
     results.categories.contact.items.push({
       id: 'location', status: 'warn', text: 'Missing location',
-      detail: 'Many ATS filter candidates based on location/commute radius.',
+      detail: 'Recruiters often search by place, and application forms ask for a city.',
     });
   }
 
@@ -985,7 +1001,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     contactPts += 2;
     results.categories.contact.items.push({
       id: 'linkedin', status: 'pass', text: 'LinkedIn profile link present',
-      detail: 'Workday and Lever enrich candidate records automatically using LinkedIn URLs.',
+      detail: 'The address prints as text. In our trials Lever and Ashby filled it in, and Workday returned no web address: type it there yourself.',
     });
   } else if (linkedinPrinted) {
     contactPts += 1;
@@ -996,12 +1012,12 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   } else if (hiddenByUser(p, 'linkedin')) {
     results.categories.contact.items.push({
       id: 'linkedin', status: 'warn', text: 'LinkedIn profile is hidden on the résumé',
-      detail: `Workday and Lever enrich candidate records automatically using LinkedIn URLs. ${HIDDEN_DETAIL}`,
+      detail: `Many application forms have a box for it, and some fill it from the résumé. ${HIDDEN_DETAIL}`,
     });
   } else {
     results.categories.contact.items.push({
       id: 'linkedin', status: 'warn', text: 'No LinkedIn profile linked',
-      detail: 'Adding a LinkedIn URL increases recruiter engagement by up to 40%.',
+      detail: 'Many application forms have a box for it, and some fill it from the résumé.',
     });
   }
 
@@ -1028,12 +1044,12 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   } else if (hiddenByUser(p, 'summary') && hasRichText(p.summary)) {
     results.categories.contact.items.push({
       id: 'summary', status: 'warn', text: 'Professional Summary is hidden on the résumé',
-      detail: `A strong summary helps parsers index your seniority and primary domain immediately. ${HIDDEN_DETAIL}`,
+      detail: `Two or three sentences tell a recruiter your level and your field at once. ${HIDDEN_DETAIL}`,
     });
   } else {
     results.categories.contact.items.push({
       id: 'summary', status: 'warn', text: 'No Professional Summary',
-      detail: 'A strong summary helps parsers index your seniority and primary domain immediately.',
+      detail: 'Two or three sentences tell a recruiter your level and your field at once.',
     });
   }
 
@@ -1056,7 +1072,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   } else {
     results.categories.headings.items.push({
       id: 'has_exp', status: 'fail', text: 'Missing Work Experience section',
-      detail: 'Workday and Taleo require an experience section to calculate career progression.',
+      detail: 'Job portals fill their work history boxes from this section.',
     });
   }
 
@@ -1070,7 +1086,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   } else {
     results.categories.headings.items.push({
       id: 'has_edu', status: 'fail', text: 'Missing Education section',
-      detail: 'ATS parsers check for education credentials against job requirement thresholds.',
+      detail: 'Job portals fill their school and degree boxes from this section.',
     });
   }
 
@@ -1084,7 +1100,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   } else {
     results.categories.headings.items.push({
       id: 'has_skills', status: 'fail', text: 'Missing Skills section',
-      detail: 'Without a skills section, keyword ranking drops dramatically in automated scoring.',
+      detail: 'Recruiters search for skills by name: a section of its own is where they look first.',
     });
   }
 
@@ -1095,14 +1111,14 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   if (nonStandard.length === 0) {
     headingsPts += 4;
     results.categories.headings.items.push({
-      id: 'std_headings', status: 'pass', text: '100% Standard ATS Headings',
+      id: 'std_headings', status: 'pass', text: 'Standard section headings',
       detail: 'The section headings match the names recognized by this checker.',
     });
   } else {
     const listStr = nonStandard.map(n => `${atsHeadingLabel(n)} → "${n.canonical}"`).join(', ');
     results.categories.headings.items.push({
       id: 'std_headings', status: 'warn', text: `${nonStandard.length} Non-standard heading(s) detected`,
-      detail: `Custom headings can confuse older ATS: ${listStr}. Click "Standardize Headings" below to fix.`,
+      detail: `A parser looks for the usual names and may miss these: ${listStr}. Click "Standardize Headings" below to fix.`,
       fixable: true,
       action: 'standardize_headings',
     });
@@ -1173,7 +1189,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     } else {
       results.categories.experience.items.push({
         id: 'exp_title_order', status: 'warn', text: 'Company Name leads Experience entries instead of Job Title',
-        detail: 'Try putting the job title first to help distinguish it from the employer.',
+        detail: 'The title first tells it from the employer in most readers. For Workday, use Export → ATS Professional with Workday format: it labels the employer and the title on lines of their own, which read best in our trials there.',
         fixable: true,
         action: 'set_title_order_role',
       });
@@ -1397,7 +1413,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
   if (rating.tier === 'certified') {
     const label = isSidebarSingle ? 'SIDEBAR (SINGLE · ATS-SAFE)' : templateLabel(currentTemplate).toUpperCase();
     results.categories.layout.items.push({
-      id: 'template', status: 'pass', text: `ATS-Certified Template: "${label}"`,
+      id: 'template', status: 'pass', text: `One-column template: "${label}"`,
       // What the ATS battery reads from this template's PDF (tests/pdf/42-ats-fields, 98-ats-claims):
       // no vendor's parser is tested, so none is named (R2-141).
       detail: sideBySide.length
@@ -1424,7 +1440,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
         // What the battery reads from the two columns (tests/pdf/40-ats-parse, 42-ats-fields, 98-ats-claims).
         'Two columns side by side: a parser that reads the page by position, as Poppler\'s pdftotext does, can mix the two columns\' lines and part a job from its dates; pdf.js reads each column whole, in the order it is drawn.',
         // The advice is the buttons' order: the toggle keeps the résumé's design, the switch does not.
-        singleColumnFixesIt && `${templateLabel(currentTemplate)}'s single-column Layout parses like the certified templates and keeps the template, its heading style and its title case.`,
+        singleColumnFixesIt && `${templateLabel(currentTemplate)}'s single-column Layout reads like the one-column templates and keeps the template, its heading style and its title case.`,
         `Switching template — ${safeLabels.join(', ')} — replaces all three.`,
       ].filter(Boolean).join(' '),
       fixable: true,
@@ -1474,12 +1490,12 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     layoutPts += 3;
     results.categories.layout.items.push({
       id: 'photo', status: 'pass', text: 'No photo attached (ATS Standard)',
-      detail: 'US, UK, and multinational ATS systems favor resumes without headshots to comply with anti-bias employment standards.',
+      detail: 'Employers in the US and the UK usually prefer a résumé with no photo.',
     });
   } else {
     results.categories.layout.items.push({
       id: 'photo', status: 'warn', text: 'Profile photo included',
-      detail: 'In North America and the UK, photos can cause ATS rejection due to strict EEO anti-bias compliance. Keep photo only if applying in regions where it is standard practice (e.g. parts of Europe/Asia).',
+      detail: 'Employers in North America and the UK usually prefer a résumé with no photo. Keep it where a photo is usual (parts of Europe and Asia).',
     });
   }
 
@@ -1500,7 +1516,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     results.gradeLabel = 'Strong ATS score';
   } else if (results.totalScore >= 80) {
     results.grade = 'A';
-    results.gradeLabel = 'Highly Compatible';
+    results.gradeLabel = 'Good ATS score';
   } else if (results.totalScore >= 70) {
     results.grade = 'B';
     results.gradeLabel = 'Good - Minor Tweaks Needed';
@@ -1509,7 +1525,7 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
     results.gradeLabel = 'Fair - Needs Optimization';
   } else {
     results.grade = 'D';
-    results.gradeLabel = 'Critical Parsing Issues';
+    results.gradeLabel = 'Several parts missing';
   }
 
   // Count item statuses
@@ -1518,6 +1534,16 @@ export function analyzeAtsScore(resume, jobDescriptionText = '') {
       if (item.status === 'pass') results.passedCount++;
       else if (item.status === 'warn') results.warningCount++;
       else if (item.status === 'fail') results.criticalCount++;
+    }
+  }
+
+  // The points alone called two columns, which readers mix, "A+ Strong ATS score", and a résumé with its email and phone
+  // hidden "A Highly Compatible": no A while a part is missing or the layout can be misread, and the label says which.
+  if (results.grade.startsWith('A')) {
+    const misread = results.categories.layout.items.some((i) => (i.id === 'template' || i.id === 'section_grids') && i.status === 'warn');
+    if (results.criticalCount || misread) {
+      results.grade = 'B';
+      results.gradeLabel = results.criticalCount ? 'Fix the critical items first' : 'Good content, use one column';
     }
   }
 

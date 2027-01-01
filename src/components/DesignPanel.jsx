@@ -34,7 +34,7 @@ const SPACING_KEYS    = ['lineHeightValue', 'marginV', 'marginH', 'sectionGap', 
 const HEADING_KEYS    = ['headingStyle', 'sectionTitleCase', 'sectionBorderWidth', 'sectionBorderColor', 'sectionIcons'];
 // Not contactStyle: Header Customization's, and the ↺ here turned a Bar or Bullet header to Icon (R2-090).
 const ICON_KEYS       = ['iconSet', 'iconSize'];
-const DATE_KEYS       = ['dateFormat'];
+const DATE_KEYS       = ['dateFormat', 'datePlacement'];
 const LIST_KEYS       = ['bulletStyle'];
 const LINK_KEYS       = ['linkStyle'];
 const PAGE_NUMBER_KEYS = ['pageNumbers'];

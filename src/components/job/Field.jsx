@@ -1,9 +1,10 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Pencil } from 'lucide-react';
 import { isImeKey } from '@/components/ui/compose';
 import { TextField, controlClass, cx, dropUnreadable } from '@/components/ui';
 import { jobDay } from '@/utils/normalizeJob';
 import { parseISODay } from '@/utils/uiFormat';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 
 // A field's name as the kit's Field and the job form draw theirs, 12 px semibold: it was in 10 px
 // bold capitals, which no other label had (R4-DVIS-09).
@@ -12,17 +13,6 @@ const LABEL = 'text-[12px] font-semibold leading-5 text-ink-subtle mb-1';
 // 44 on a touch screen, and free to shrink in its row: the selects and the deadline beside these
 // fields use it too (OverviewTab), so an opened value is the same box as they are (R5-JOB-01).
 export const BOX = 'h-9 pointer-coarse:h-11 min-w-0 flex-1 px-3';
-
-/**
- * Runs `commit`, as last drawn, once when the component goes. The browser's Back takes an open edit off the page with
- * neither a blur nor an Enter, and what was typed was lost. `commit` itself must do nothing when no edit is open:
- * StrictMode mounts, unmounts and mounts again in development.
- */
-export function useCommitOnUnmount(commit) {
-  const latest = useRef(commit);
-  useLayoutEffect(() => { latest.current = commit; });
-  useEffect(() => () => latest.current(), []);
-}
 
 /** What a date box holds is a day to save: '' (cleared) or a real day in a four-digit year. */
 const isWholeDay = (v) => v === '' || Boolean(parseISODay(v) && Number(v.slice(0, 4)) >= 1000);

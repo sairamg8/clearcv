@@ -74,7 +74,11 @@ function schoolWithPlace(item) {
   return { ...item, institution: `${item.institution}, ${item.location}`, location: '' };
 }
 
-const labelledLine = (runs) => LABELLED_LIST.test(runs.map((run) => run.text).join('').trim());
+function labelledLine(runs) {
+  // Existing list items can end with a soft break followed by the technology list.
+  const text = runs.map((run) => run.text).join('').trimEnd();
+  return LABELLED_LIST.test(text.slice(text.lastIndexOf('\n') + 1).trimStart());
+}
 
 // Workday drops a last line such as "Tech: React, Node.js" from the last job, but keeps it as a list item.
 function listLabelledLines(item) {
@@ -127,7 +131,10 @@ function technicalSkills(sections) {
   const skills = printed[jobs + 1];
   if (jobs < 0 || skills?.type !== 'skills') return sections;
   const last = printedEntries(printed[jobs]).at(-1);
-  const line = last.hiddenFields?.includes('description') ? null : parseRichText(last.description).at(-1);
+  // Legacy bullets print after the description, even when the description is hidden.
+  const bullet = Array.isArray(last.bullets) && last.bullets.findLast(b => String(b ?? '').trim());
+  const line = bullet ? { runs: [{ text: String(bullet).replace(/\s+/g, ' ') }] }
+    : last.hiddenFields?.includes('description') ? null : parseRichText(last.description).findLast(block => block.runs.some(run => run.text.trim()));
   if (!line || !labelledLine(line.runs)) return sections;
   return sections.map((s) => (s === skills ? { ...s, title: 'Technical Skills' } : s));
 }
@@ -144,8 +151,9 @@ export function applicationCopy(r, { workday = false } = {}) {
   const preset = { templatePreset: ATS_PROFESSIONAL };
   // plainText: no link targets in the PDF, which Workday pastes into the page's last job, and no "Name · Page 2", which
   // SmartRecruiters pastes into the job that crosses the page; typed bullets in Word.
+  // Dates at the right margin: every live trial read them there.
   // Contacts share a line: on a line of its own, SmartRecruiters missed the city.
-  const settings = { ...defaultSettings('classic', preset), ...preset, contactLayout: 'justify', keepJobTogether: true, plainText: true };
+  const settings = { ...defaultSettings('classic', preset), ...preset, contactLayout: 'justify', keepJobTogether: true, plainText: true, datePlacement: 'right' };
   if (r.settings?.pageSize) settings.pageSize = r.settings.pageSize;
   if (workday) settings.workday = true;
   const personal = { ...wholeAddresses(r.personal), photo: null };

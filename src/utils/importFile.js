@@ -862,9 +862,15 @@ export function pdfLinesOfPages(pages) {
             line = { ...line, text: `• ${line.text.slice(1).trim()}`, textX: line.dotX ?? line.textX, dot: true };
           }
           const plain = !line.text.includes('\t') && !prev.text.includes('\t') && !MARKER.test(line.text.split(' ')[0]);
-          const continues = near && sameSize && plain && (
+          // A name too long for its column ("Zoë" over "Çelik-Ångström", the Sidebar's): the file's first two
+          // lines, in one size far over the page's text. The second word became the job title.
+          const wrappedName = out.length === 1 && index === 0 && lines[2] && prev.h > lines[2].h * 1.3 && !fontChanged(prev, line)
+            && !fitsAfter(prev, line, right) && !/[\d@]/.test(prev.text + line.text);
+          const continues = near && sameSize && plain && (wrappedName ||
             (listed && Math.abs(line.x - prev.textX) < 2 && line.x > prev.x + 2)
             || (!listed && Math.abs(line.x - prev.x) < 2 && prev.right >= right - 60 && !/[.!?:]$/.test(prev.text)
+              // A page's few last lines, all short: its widest is no wrapped one (a bold title over its issuer).
+              && !(right - left < 200 && fontChanged(prev, line))
               && !(column && (!/\s/.test(prev.text) || fitsAfter(prev, line, right) || LABELLED.test(line.text) || contactAfter(prev, line) || fontChanged(prev, line))))
           );
           if (listed && near && sameSize) {

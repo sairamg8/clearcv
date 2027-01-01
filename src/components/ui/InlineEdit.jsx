@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useCommitOnUnmount } from '../../hooks/useCommitOnUnmount.js';
 import { cx, isImeKey } from './compose.js';
 
 /** Box model shared by the text and the field, so switching between them never shifts a pixel. */
@@ -55,6 +56,7 @@ export function InlineEdit({
     if (save && next.trim() && next !== value) onCommit?.(next);
     setEditing(false);
   };
+  useCommitOnUnmount(() => { if (editing) finish(true); }); // Back closed the issue over an open title
 
   const onKeyDown = (event) => {
     // An input method's Enter picks a word and its Escape drops the word being composed, not the

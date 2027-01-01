@@ -21,3 +21,9 @@ test('a Windows device name is no file name', () => {
   assert.equal(name({ name: 'Con' }), 'Con_resume');
   assert.equal(name({ name: 'Nul.x' }), 'Nul_resume.x_resume');
 });
+
+test('long multilingual names and titles fit a 255-byte download filename', () => {
+  const base = name({ name: '王'.repeat(60), title: '💻'.repeat(60) });
+  assert.match(base, /^王+_💻+_resume$/u);
+  assert.ok(Buffer.byteLength(base + '.docx') <= 255);
+});

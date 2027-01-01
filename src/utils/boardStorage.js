@@ -60,10 +60,10 @@ export function readStoredBoards({ backup = false, now = Date.now() } = {}) {
 /**
  * Save the list under the v2 key — when storage is full, old backups make room first
  * (setItemWithRoom) — as `{ raw, error }`: raw the value written, or error (usually a
- * QuotaExceededError) when storage refused it.
+ * QuotaExceededError) when storage refused it. `sign`: names the save (saveChain.js).
  */
-export function writeBoards(boards) {
-  const raw = JSON.stringify({ boards, dataVersion: BOARD_DATA_VERSION });
+export function writeBoards(boards, sign = (body) => body) {
+  const raw = sign(JSON.stringify({ boards, dataVersion: BOARD_DATA_VERSION }));
   try {
     setItemWithRoom(BOARDS_KEY, raw);
     return { raw, error: null };

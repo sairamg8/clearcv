@@ -147,7 +147,9 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
 
   function exec(cmd, val = null) {
     ref.current?.focus();
+    const caret = /List$/.test(cmd) ? textCaret(ref.current) : null;
     document.execCommand(cmd, false, val);
+    caret?.();
     emit();
   }
 
@@ -423,6 +425,38 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
 /** The elements a statement can be: a list item or a paragraph (Chrome writes a new line as a div). */
 const STATEMENTS = new Set(['LI', 'P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE']);
 const BLOCKS = new Set([...STATEMENTS, 'UL', 'OL']);
+
+/**
+ * The selection in `el`, to put back once a command has built its lines anew: Chromium leaves the caret at the
+ * line's start when it makes the line a list item (and back), and the next letters went in front of the text. Kept as
+ * the count of characters before each end, as the text stays and its nodes do not; null (nothing to put back) unless
+ * both ends are in text, which an empty line has none of.
+ */
+export function textCaret(el) {
+  const sel = window.getSelection?.();
+  const texts = (node = el, out = []) => {
+    for (const child of node.childNodes) if (child.nodeType === 3) out.push(child); else texts(child, out);
+    return out;
+  };
+  const place = (node, offset) => {
+    const all = el ? texts() : [];
+    const at = all.indexOf(node);
+    return at < 0 ? null : { count: all.slice(0, at).reduce((n, t) => n + t.data.length, offset), first: offset === 0 };
+  };
+  const ends = sel?.rangeCount ? [place(sel.anchorNode, sel.anchorOffset), place(sel.focusNode, sel.focusOffset)] : [null];
+  if (ends.includes(null)) return null;
+  return () => {
+    const found = ends.map(({ count, first }) => {
+      let left = count;
+      for (const node of texts()) {
+        if (left < node.data.length || (left === node.data.length && !first)) return [node, left];
+        left -= node.data.length;
+      }
+      return null;
+    });
+    if (!found.includes(null)) sel.setBaseAndExtent?.(...found[0], ...found[1]);
+  };
+}
 
 /**
  * The statement being edited in `el`, as a Range: the selection when it is inside `el` and not

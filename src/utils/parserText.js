@@ -118,21 +118,33 @@ const DATE_WORDS = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|ju
 const YEAR = /\b(?:19|20)\d{2}\b/;
 
 /**
- * How one value comes out of the lines: 'own' — a run of its own, which a parser files as a field;
+ * A run as the fields a bar sets apart on it, without the application copy's labels: "Employer: Acme" and
+ * "Engineer | Mar 2021 – Present" name their fields. A comma does not: titles and companies hold commas.
+ */
+const markedParts = (run) => String(run ?? '').split(/\s[|]\s/).map((part) => part.replace(/^\s*(?:employer|job title):\s/i, ''));
+const isMarked = (run) => /\s[|]\s|^\s*(?:employer|job title):\s/i.test(run);
+
+/**
+ * How one value comes out of the lines: 'own' — a run of its own, which a parser files as a field; 'marked' — on a run
+ * with a bar or a label between it and the rest (markedParts), which tells a parser where it ends: ATS Professional's
+ * lines and the Workday copy's, which every reader and Workday itself read whole, were called 'joined'. Said only when
+ * asked for (`marks`, the ATS tab), else 'joined';
  * 'joined' — inside a run with other text, which a parser must split to file it; 'missing' — in no
  * run (not printed, or broken across lines).
  */
-function fieldIn(lines, value) {
+function fieldIn(lines, value, marks) {
   const want = norm(value);
   if (!want) return null;
+  let marked = false;
   let joined = false;
   for (const runs of lines) {
     for (const run of runs) {
       if (bare(run) === want) return 'own';
       if (norm(run).includes(want)) joined = true;
+      if (marks && isMarked(run) && markedParts(run).some((part) => bare(part) === want)) marked = true;
     }
   }
-  return joined ? 'joined' : 'missing';
+  return marked ? 'marked' : joined ? 'joined' : 'missing';
 }
 
 // Compare the *stored* endpoints in order. A year in an adjacent role cannot stand in
@@ -144,10 +156,11 @@ function dateKey(value) {
   return /^(present|current|now|today)$/i.test(value) ? 'present' : norm(value);
 }
 
-function datesIn(lines, job) {
+function datesIn(lines, job, marks) {
   const want = [job?.startDate, job?.current ? 'Present' : job?.endDate]
     .filter(v => YEAR.test(v) || v === 'Present').map(dateKey);
   if (!want.length) return null;
+  let marked = false;
   let joined = false;
   for (const runs of lines) {
     for (const run of runs) {
@@ -159,21 +172,22 @@ function datesIn(lines, job) {
       });
       if (found.length !== want.length || !want.every((v, i) => v === found[i])) continue;
       if (!run.replace(DATE_WORDS, '').trim()) return 'own';
+      if (marks && isMarked(run) && markedParts(run).some((part) => part.trim() && YEAR.test(part) && !part.replace(DATE_WORDS, '').trim())) marked = true;
       joined = true;
     }
   }
-  return joined ? 'joined' : 'missing';
+  return marked ? 'marked' : joined ? 'joined' : 'missing';
 }
 
 /**
  * For each job (`jobs`: the entries as they print — atsChecker's printedJobs), whether its title,
  * company, dates and location come out of `pages` (readPdfLines) as fields a parser can file: each
- * 'own', 'joined' or 'missing' (fieldIn), or null where the job prints none. A job is looked for from
+ * 'own', 'marked', 'joined' or 'missing' (fieldIn), or null where the job prints none. A job is looked for from
  * where the one before it was found, over its header — the line with its title (with its company
  * near it, where it can), the line above and the three below — so two jobs at one company are each
  * read at their own place.
  */
-export function jobFields(pages, jobs) {
+export function jobFields(pages, jobs, { marks = false } = {}) {
   const all = (Array.isArray(pages) ? pages : []).flat();
   const list = Array.isArray(jobs) ? jobs : [];
   const out = [];
@@ -198,10 +212,10 @@ export function jobFields(pages, jobs) {
     if (at >= 0) from = at + 1;
     const sharesPlace = lead >= 0 && norm(job?.location) === norm(list[lead]?.location);
     out.push({
-      title: fieldIn(header, job?.role),
-      company: lead >= 0 ? out[lead].company : fieldIn(header, job?.company),
-      dates: datesIn(header, job),
-      location: sharesPlace ? out[lead].location : fieldIn(header, job?.location),
+      title: fieldIn(header, job?.role, marks),
+      company: lead >= 0 ? out[lead].company : fieldIn(header, job?.company, marks),
+      dates: datesIn(header, job, marks),
+      location: sharesPlace ? out[lead].location : fieldIn(header, job?.location, marks),
     });
   }
   return out;

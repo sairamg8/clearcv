@@ -24,6 +24,7 @@ const customised = (template) => resume({
     lineHeightValue: 1.8, marginV: 25, marginH: 30, sectionGap: 28, itemGap: 15,
     headingStyle: 'box', sectionTitleCase: 'normal', sectionBorderWidth: 4, sectionBorderColor: '#ea580c', sectionIcons: true,
     dateFormat: 'YYYY-MM',
+    datePlacement: 'right',
     bulletStyle: 'dash',
     linkStyle: 'underline',
     pageNumbers: true,
@@ -67,7 +68,7 @@ const CLASSIC = {
   Spacing: [['lineHeightValue', 1.5], ['marginV', 14], ['marginH', 18], ['sectionGap', 16], ['itemGap', 8]],
   // Icons (R2-147): off, as every résumé printed before it.
   'Section Headings': [['headingStyle', 'ruled'], ['sectionTitleCase', 'upper'], ['sectionBorderWidth', 1], ['sectionBorderColor', ''], ['sectionIcons', false]],
-  Dates: [['dateFormat', 'asEntered']],
+  Dates: [['dateFormat', 'asEntered'], ['datePlacement', '']],
   Lists: [['bulletStyle', 'bullet']],
   Links: [['linkStyle', 'plain']],
   // Page numbers (R2-147): off, as every résumé storing none prints.

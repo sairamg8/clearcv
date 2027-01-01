@@ -31,7 +31,7 @@ const TOUCH_DRAG = { activationConstraint: { delay: 200, tolerance: 8 } };
 function AddColumn({ onAdd }) {
   const [text, setText] = useState(null);
   if (text === null) {
-    return <IconButton icon={Plus} label="Add column" variant="subtle" onClick={() => setText('')} className="mt-1 shrink-0" />;
+    return <IconButton icon={Plus} label="Add column" variant="subtle" onClick={() => setText('')} className="mt-1 shrink-0 self-start" />;
   }
   const add = () => { if (text.trim()) onAdd(text.trim()); setText(null); };
   return (
@@ -49,7 +49,7 @@ function AddColumn({ onAdd }) {
       aria-label="Column name"
       // 16 px on a touch screen, as the kit's controls are (controlClass): iOS Safari zooms the
       // page into a field whose text is smaller as it focuses it, and this one focuses at once.
-      className="h-9 w-[272px] shrink-0 rounded-cv-control border-2 border-cv-brand bg-cv-surface px-2 text-sm pointer-coarse:text-base text-cv-ink focus:outline-none"
+      className="h-9 w-[272px] shrink-0 self-start rounded-cv-control border-2 border-cv-brand bg-cv-surface px-2 text-sm pointer-coarse:text-base text-cv-ink focus:outline-none"
     />
   );
 }
@@ -308,7 +308,9 @@ export function Board() {
           {!grouped ? (
             <>
               {noMatch && <NoMatch onClear={clearFilters} className="pb-3" />}
-              <div className="flex min-h-full items-start gap-2">
+              {/* The columns are all as tall as the tallest one: a card dragged sideways from low in a long column
+                  passed under the short ones, and its drop was called off. */}
+              <div className="flex min-h-full gap-2">
                 {shownLists.map((list, index) => (
                   <BoardColumn
                     key={list.id}

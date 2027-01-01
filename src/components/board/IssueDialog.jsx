@@ -45,9 +45,21 @@ function Description({ value, onSave }) {
     const { draft: left, opened: from, onSave: save } = latest.current;
     if (left !== null && left !== from) save(left);
   }, []);
+  // Opened by a click on the text, the editor takes the typing at once, its caret at the end: the click left the focus
+  // on nothing, so what was typed went nowhere, or an "m" in it opened the comment box and put the rest there.
+  const editorRef = useRef(null);
+  const editing = draft !== null;
+  useEffect(() => {
+    const box = editing && editorRef.current?.querySelector?.('[role="textbox"]');
+    if (!box) return;
+    box.focus();
+    const caret = window.getSelection?.();
+    caret?.selectAllChildren?.(box);
+    caret?.collapseToEnd?.();
+  }, [editing]);
   if (draft !== null) {
     return (
-      <div className="flex flex-col gap-2">
+      <div ref={editorRef} className="flex flex-col gap-2">
         <RichTextEditor ariaLabel="Description" value={draft} onChange={setDraft} placeholder="Add a description…" rows={6} />
         <div className="flex gap-2">
           <Button variant="primary" size="sm" onClick={() => { onSave(draft); setDraft(null); }}>Save</Button>
@@ -196,8 +208,9 @@ function IssueView({ board, issue, onClose, onOpenIssue }) {
           {epic && (
             <>
               <span aria-hidden="true">/</span>
-              <button type="button" onClick={() => onOpenIssue(issueKey(board, epic))} className="flex shrink-0 items-center gap-1.5 rounded-cv-control px-1 hover:underline">
-                <IssueTypeIcon type="epic" size={14} /> {issueKey(board, epic)}
+              {/* On a phone two long keys do not fit: the epic's gives way, or this issue's ran under the buttons. */}
+              <button type="button" onClick={() => onOpenIssue(issueKey(board, epic))} className="flex min-w-0 items-center sm:shrink-0 gap-1.5 rounded-cv-control px-1 hover:underline">
+                <IssueTypeIcon type="epic" size={14} /> <span className="truncate">{issueKey(board, epic)}</span>
               </button>
             </>
           )}

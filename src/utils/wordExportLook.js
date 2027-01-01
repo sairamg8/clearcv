@@ -7,6 +7,7 @@ import { headerTemplateId, inMixedColumns, templateId } from '@/constants/templa
 import { solid, textShades } from '@/templates/pdf/shared/pdfColors';
 import { getColumnWidth, getEffectiveSpacing } from '@/templates/pdf/shared/PdfSections';
 import { linkLook } from '@/utils/linkStyle';
+import { datesBeside } from '@/utils/datePlacement';
 
 /**
  * The colours of a section's entries, 'rrggbb', as the PDF prints them on the white page, from the
@@ -125,6 +126,7 @@ export function sectionLook(section, settings, s, template, side, width = wordCo
     line: s.lineHeightValue,
     bullet: s.bulletStyle,
     plain: s.plainText,
+    beside: datesBeside(s),
     links: linkLook(s.linkStyle, s.accentColor),
     gap: getEffectiveSpacing(section, s).itemGap,
     title: (!side && section.settings?.titleStyle) || 'stacked',

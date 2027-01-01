@@ -43,9 +43,10 @@ const JOB_FIELDS = [['title', 'Title'], ['company', 'Company'], ['dates', 'Dates
 
 /** How each outcome of jobFields shows: its mark, colour and what it means. */
 const FIELD_LOOK = {
-  own: { Icon: CheckCircle2, tone: 'text-cv-good bg-cv-good-soft border-cv-good', says: 'a field of its own: a parser files it' },
+  own: { Icon: CheckCircle2, tone: 'text-cv-good bg-cv-good-soft border-cv-good', says: 'a field of its own: a parser can file it' },
+  marked: { Icon: CheckCircle2, tone: 'text-cv-good bg-cv-good-soft border-cv-good', says: 'beside another field, with a bar or a label between them: a parser can tell where it ends' },
   joined: { Icon: AlertTriangle, tone: 'text-cv-warn bg-cv-warn-soft border-cv-warn', says: 'on one run with other text: a parser has to split it out' },
-  missing: { Icon: XCircle, tone: 'text-cv-bad bg-cv-bad-soft border-cv-bad', says: 'not found in the text as it is typed' },
+  missing: { Icon: XCircle, tone: 'text-cv-bad bg-cv-bad-soft border-cv-bad', says: 'not on one line as it is typed: a long one breaks over two, and a parser may file half of it' },
 };
 
 /** A change waits this long for the typing to pause before the PDF is read again (PdfPreview's). */
@@ -113,7 +114,7 @@ export function AtsParserView({ resume, columnsWarned = false }) {
   const text = parserText(read.pages);
   // The jobs of the résumé that was read, not of one typed since: the check is of that PDF's text.
   const jobs = read.pages ? printedJobs(read.of) : [];
-  const checks = read.pages ? jobFields(read.pages, jobs) : [];
+  const checks = read.pages ? jobFields(read.pages, jobs, { marks: true }) : [];
 
   function handleCopy() {
     copyText(text).then(() => 'done', () => 'failed').then((outcome) => {
@@ -143,9 +144,9 @@ export function AtsParserView({ resume, columnsWarned = false }) {
       {open && (
         <div className="px-4 pb-4 pt-3 border-t border-cv-hairline space-y-3">
           <p className="text-[11px] text-cv-muted">
-            What an applicant-tracking system starts from: every line pdf.js reads from the PDF, in the order it reads
-            them. Text the page sets apart on one line, such as a date at the line&apos;s end, shows three spaces apart:
-            a parser reads it as a field of its own.
+            Every line pdf.js reads from the PDF, in the order it reads them. A job portal has a reader of its own and may
+            file these lines another way. Text the page sets apart on one line, such as a date at the line&apos;s end, shows three spaces apart:
+            a parser can read it as a field of its own.
           </p>
           {resume?.settings?.dateFormat === 'YYYY' && (
             <p className="text-xs text-cv-warn">Year-only dates omit stored months. Use a month and year for application forms.</p>
@@ -181,7 +182,7 @@ export function AtsParserView({ resume, columnsWarned = false }) {
               </div>
               {jobs.length > 0 && (
                 <div className="space-y-1.5" data-parser-jobs>
-                  <p className="text-[11px] font-semibold text-cv-ink">Each job, as a parser files it</p>
+                  <p className="text-[11px] font-semibold text-cv-ink">Each job, as a parser can file it</p>
                   {jobs.map((job, i) => (
                     <div key={job.id || i} className="flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span className="font-medium text-cv-ink mr-1">{[job.role, job.company].filter(Boolean).join(' · ') || `Job ${i + 1}`}</span>

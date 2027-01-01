@@ -15,7 +15,8 @@ import {
   standardizeSectionsForAts,
   generateAtsPlainText
 } from '@/utils/atsChecker';
-import { templateLabel } from '@/constants/templates';
+import { templateId, templateLabel } from '@/constants/templates';
+import { presetOf } from '@/constants/templatePresets';
 import { skillGroup } from '@/utils/skills';
 import { copyText } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
@@ -66,7 +67,7 @@ const LAYOUT_FIXES = {
 };
 
 /** The section fixes' notice ids. */
-const FIX_NOTICES = ['ats-fix-headings', 'ats-fix-title-order', 'ats-fix-grids'];
+const FIX_NOTICES = ['ats-fix-headings', 'ats-fix-title-order', 'ats-fix-grids', 'ats-keyword'];
 
 /**
  * The ATS Check tab. Its panel is one per résumé (keyed by its id), so the job description kept for
@@ -88,6 +89,13 @@ export default function AtsCheckerPanel(props) {
 
 /** A string, the only thing the scanner's box saves. */
 const isText = (v) => typeof v === 'string';
+
+/** A group's skills without the `keyword` a "+" wrote after them; anything typed since stays. */
+function withoutSkill(skills, keyword) {
+  const parts = String(skills ?? '').split(', ');
+  const at = parts.lastIndexOf(keyword);
+  return at < 0 ? skills : parts.filter((_, i) => i !== at).join(', ');
+}
 
 /** "1 section heading", "3 section headings". */
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -210,11 +218,19 @@ function AtsCheck({ resume, store, getLatest }) {
    * The layout warning's cheap fix: the Sidebar's own Layout toggle, the one Design → Template →
    * Layout offers. It prints the certified single-column page (atsRating rates it so, TUI-5) and
    * writes this one key — the template, its heading style and its title case all stay, which is the
-   * whole point of offering it before the switch below (TUI-3).
+   * whole point of offering it before the switch below (TUI-3). Picked as its own card of Design → Template, so it
+   * says so and offers Undo as every other fix does: the page changed and the button was gone, without a word.
    */
   function handleSingleColumnLayout() {
     if (!store?.updateSetting) return;
-    store.updateSetting('sidebarSingleColumn', true);
+    const now = current() || {};
+    const engine = templateId(now.template);
+    pickCard(now, store, toast).pick({
+      engine,
+      preset: presetOf(now.settings || {}, engine)?.id || '',
+      label: `${templateLabel(engine)} · Single column`,
+      variant: { sidebarSingleColumn: true },
+    });
   }
 
   /**
@@ -289,25 +305,44 @@ function AtsCheck({ resume, store, getLatest }) {
   function handleAddMissingSkill(keyword) {
     if (!keyword) return;
     const target = keywordSkillTarget(current()?.sections);
+    const fixed = current()?.id;
+    let undo = null;
 
     if (target?.item) {
       const { skills } = skillGroup(target.item);
       // The chip stays drawn through the dock's pause, so a double press on it comes here twice: the group has it already.
       const held = skills.split(/[,;\n•|]+/).some((s) => s.trim().toLowerCase() === keyword.toLowerCase());
-      if (!held) store.updateItem(target.section.id, target.item.id, i => ({ ...i, skills: skills ? `${skills}, ${keyword}` : keyword }));
+      if (!held) {
+        store.updateItem(target.section.id, target.item.id, i => ({ ...i, skills: skills ? `${skills}, ${keyword}` : keyword }));
+        undo = (items) => items.map((i) => (i.id === target.item.id ? { ...i, skills: withoutSkill(skillGroup(i).skills, keyword) } : i));
+      }
     } else if (target) {
-      store.addItem(target.section.id, { id: newId('skill'), category: 'Core Skills', skills: keyword });
+      const id = newId('skill');
+      store.addItem(target.section.id, { id, category: 'Core Skills', skills: keyword });
+      undo = (items) => items.filter((i) => i.id !== id);
     } else {
       store.addSection('skills', { id: newId('skill'), category: 'Core Skills', skills: keyword });
     }
 
+    // It writes in a section this tab does not show: said, with a way back, as the fixes above are.
+    if (undo && store.updateSection) {
+      toast({
+        id: 'ats-keyword',
+        title: `“${keyword}” added to ${String(target.section.title || '').trim() || 'Skills'}`,
+        description: 'Keep only what you can speak to in an interview.',
+        duration: 8000,
+        action: { label: 'Undo', onClick: () => store.updateSection(target.section.id, (s) => ({ ...s, items: undo(s.items) }), fixed) },
+      });
+    }
     setCopiedKeyword(keyword);
     setTimeout(() => setCopiedKeyword(null), 2000);
   }
 
   const { totalScore, grade, gradeLabel, categories, criticalCount, warningCount, passedCount } = analysis;
 
-  const scoreColor = totalScore >= 90
+  // Green goes with an A+: a score held back from one (a critical item, two columns) is not drawn as one.
+  const strong = grade === 'A+';
+  const scoreColor = strong
     ? 'text-cv-good bg-cv-good-soft border-cv-good'
     : totalScore >= 75
     ? 'text-cv-brand-text bg-cv-brand-soft border-cv-brand-soft-border'
@@ -315,7 +350,7 @@ function AtsCheck({ resume, store, getLatest }) {
     ? 'text-cv-warn bg-cv-warn-soft border-cv-warn'
     : 'text-cv-bad bg-cv-bad-soft border-cv-bad';
 
-  const scoreProgressBg = totalScore >= 90
+  const scoreProgressBg = strong
     ? 'bg-cv-good'
     : totalScore >= 75
     ? 'bg-cv-brand'
@@ -360,6 +395,12 @@ function AtsCheck({ resume, store, getLatest }) {
             <div className="text-[10px] @md:text-[11px] font-bold uppercase mt-1 tracking-wider">{grade} · {gradeLabel}</div>
           </div>
         </div>
+
+        {/* The one thing the score cannot know (docs/ats/live-portal-results.md): said by the score, not under it. */}
+        <p className="text-[11px] text-cv-muted" data-testid="ats-not-a-portal">
+          This is a check on your device, not a job portal&apos;s result: each portal reads a file its own way. Upload the
+          copy from Export → ATS Professional, and check every box the portal fills before you submit.
+        </p>
 
         {/* Overall Progress Bar */}
         <div className="space-y-1.5">
@@ -411,7 +452,7 @@ function AtsCheck({ resume, store, getLatest }) {
             <FileText size={14} className="text-cv-brand-text" /> ATS Plain Text (For Direct Copy-Paste)
           </h3>
           <p className="text-[11px] text-cv-muted mt-0.5">
-            Standard ASCII text format for pasting directly into Workday or Taleo application text boxes.
+            The résumé as plain text, to paste into an application form's text boxes.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 self-end @md:self-auto">

@@ -5,6 +5,7 @@ import { Menu, MultiSelectPopover, cx, dropUnreadable, isImeKey } from '@/compon
 import { IssueTypeIcon, PriorityIcon } from '@/components/tracker/TrackerIcons';
 import { epicsOf } from '@/utils/boardQuery';
 import { isLocalISO, issueKey } from '@/utils/boardModel';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 
 // The pickers an issue's fields are set with — in the issue view's Details panel and in the
 // Create dialog alike: each a quiet button showing the value (hover shows it can change), opening
@@ -87,10 +88,13 @@ export function LabelsPicker({ board, value = [], onChange, onCreateLabel, label
   );
 }
 
-/** A label as the tracker shows one: its name in a grey-bordered pill, a dot of its colour. */
-export function LabelPill({ label, className }) {
+/**
+ * A label as the tracker shows one: its name in a grey-bordered pill, a dot of its colour. A `className` holds the
+ * pill's own max width: beside a max-w-full here, Tailwind's later rule, a narrower one did nothing.
+ */
+export function LabelPill({ label, className = 'max-w-full' }) {
   return (
-    <span className={cx('inline-flex h-5 max-w-full items-center gap-1 rounded-[3px] border border-cv-hairline bg-cv-surface px-1.5 text-[12px] text-cv-ink', className)} title={label.name}>
+    <span className={cx('inline-flex h-5 items-center gap-1 rounded-[3px] border border-cv-hairline bg-cv-surface px-1.5 text-[12px] text-cv-ink', className)} title={label.name}>
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} />
       <span className="truncate">{label.name}</span>
     </span>
@@ -123,10 +127,10 @@ export function EpicPicker({ board, value, onChange, label = 'Parent epic' }) {
   );
 }
 
-/** An epic's name in purple, the way a card and a row name the epic an issue belongs to. */
-export function EpicLozenge({ title, className }) {
+/** An epic's name in purple, the way a card and a row name the epic an issue belongs to. `className` as LabelPill's. */
+export function EpicLozenge({ title, className = 'max-w-full' }) {
   return (
-    <span className={cx('inline-flex h-5 max-w-full items-center rounded-[3px] bg-[#dfd8fd] px-1.5 text-[11px] font-bold uppercase tracking-[0.02em] text-[#5e4db2]', className)} title={`Epic: ${title}`}>
+    <span className={cx('inline-flex h-5 items-center rounded-[3px] bg-[#dfd8fd] px-1.5 text-[11px] font-bold uppercase tracking-[0.02em] text-[#5e4db2]', className)} title={`Epic: ${title}`}>
       <span className="truncate">{title}</span>
     </span>
   );
@@ -149,7 +153,7 @@ export function SprintPicker({ board, value, onChange, label = 'Sprint', allowBa
       label={label}
       placement="bottom-start"
       items={items}
-      trigger={<PickerButton label={`${label}: ${current ? current.name : 'backlog'}`}>{current ? current.name : <None>Backlog</None>}</PickerButton>}
+      trigger={<PickerButton label={`${label}: ${current ? current.name : 'backlog'}`}>{current ? <span className="min-w-0 break-words">{current.name}</span> : <None>Backlog</None>}</PickerButton>}
     />
   );
 }
@@ -225,6 +229,8 @@ export function PointsInput({ value, onChange, label = 'Story points', className
     else if (Number.isFinite(n) && n >= 0 && n !== value) onChange(n);
     setDraft(null);
   };
+  // The browser's Back takes the field away with no blur, and nothing left to ask whether '' is a clear: it is kept as saved.
+  useCommitOnUnmount(() => { if (draft?.trim()) commit(); });
   return (
     <input
       type="number"

@@ -10,3 +10,6 @@ import { createContext } from 'react';
  * PdfPage, which keepTogether reads) could not import.
  */
 export const ColumnRoom = createContext(null);
+
+/** Do the document's dates and places print beside the text they belong to (utils/datePlacement.js)? EndRow reads it. */
+export const DatesBeside = createContext(false);

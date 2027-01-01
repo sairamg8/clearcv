@@ -1,7 +1,7 @@
 import { Font } from '@react-pdf/renderer';
 import { decodeEntities } from '@/utils/richText';
 import { FONTSOURCE_CDN as CDN, fetchMetadata, fontsourceId } from '@/utils/fontsource';
-import { chosenWebFont, faceFetched, setFacesBorrowed, setFontFallback } from '@/utils/fontFallback';
+import { chosenWebFont, faceFetched, isLettersLost, lettersLost, setFacesBorrowed, setFontFallback } from '@/utils/fontFallback';
 import { fontChoice } from '@/utils/fonts';
 import { ARROW_STAND_INS, glyphCodePoints, isPresentationForm, needsOf, scriptCandidates, scriptClaims, STAND_INS } from './pdfFontCoverage';
 
@@ -270,6 +270,9 @@ async function familyChain(settings, text, until) {
   }
   // Its metadata could not be fetched (chosenFont null), or none of its faces loaded.
   const fallback = (!primary || missed) ? chosenWebFont(settings) : null;
+  // Letters of a script whose font exists and did not come print as garbage: that is said before any font's name.
+  const lost = undrawn(glyphCodePoints(text), usable).filter((cp) => /\p{L}/u.test(String.fromCodePoint(cp)));
+  if (lost.length && scriptCandidates(lost, text).length) return { fontFamily: usable.length > 1 ? usable : usable[0], fallback: lettersLost(lost) };
   return { fontFamily: usable.length > 1 ? usable : usable[0], fallback };
 }
 
@@ -293,7 +296,7 @@ export async function resolvePdfFonts(settings, text = '', { reportFont = true }
   const own = async (value) => (value ? familyChain(fontChoice(value), text, until) : null);
   const [name, heading] = [await own(settings?.nameFont), await own(settings?.headingFont)];
   const missing = [...new Set([body, name, heading].map((f) => f?.fallback).filter(Boolean))];
-  const fallback = missing.length ? missing.join(' and ') : null;
+  const fallback = missing.find(isLettersLost) || (missing.length ? missing.join(' and ') : null);
   // Only the latest build says what the editor shows: a slow one for a font since changed (a fetch
   // that times out) must not name it after a later build printed the new font.
   if (reportFont && build === resolveCount) setFontFallback(fallback);

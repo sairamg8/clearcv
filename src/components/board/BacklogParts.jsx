@@ -74,7 +74,8 @@ export function BacklogRow({ board, issue, sprintId, targets, onOpen, onStatus, 
           number is what tells the issue apart. */}
       <span className={cx('min-w-16 shrink-0 whitespace-nowrap text-[13px] text-cv-muted', column?.category === 'done' && 'line-through')}>{key}</span>
       <span className="min-w-0 flex-1 truncate text-cv-ink">{issue.title}</span>
-      {epic && <EpicLozenge title={epic.title} className="hidden max-w-[10rem] sm:inline-flex" />}
+      {/* max-sm:hidden: the lozenge sets its own display, which a plain `hidden` does not outrank. */}
+      {epic && <EpicLozenge title={epic.title} className="max-w-[10rem] shrink-0 max-sm:hidden" />}
       <span {...stop} className="hidden shrink-0 sm:block"><StatusMenu size="sm" value={column?.id} options={statuses} onChange={onStatus} /></span>
       <span className="flex w-6 shrink-0 justify-center"><Points value={issue.estimate} /></span>
       <PriorityIcon priority={issue.priority} />
