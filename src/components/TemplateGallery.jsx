@@ -19,7 +19,7 @@ import { categoriesOf, filterCards, pickerCards, PICKER_FILTERS } from '@/utils/
 export const TemplateGallery = memo(function TemplateGallery({ open, onClose, resume, getLatest, designs = [], setTemplate, updateSetting, applyDesign, restoreDesign }) {
   const [category, setCategory] = useState('');
   const [filters, setFilters] = useState([]);
-  const cards = pickerCards(resume.settings || {}, designs);
+  const cards = pickerCards(resume.settings || {}, designs, resume.template);
   // The gallery stays mounted while closed: a category whose cards are all gone since (My designs, each
   // saved design deleted) offers no chip, so it is All, not an empty grid with nothing to turn off (R4-DSN-06).
   const cat = categoriesOf(cards).some((c) => c.id === category) ? category : '';
