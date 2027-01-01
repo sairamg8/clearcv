@@ -63,7 +63,9 @@ function wholeAddresses(personal) {
   const own = { ...personal };
   for (const { key, link } of CONTACT_FIELDS) {
     const address = link && contactHref(key, personal);
-    if (address) own[key] = own[`${key}Label`] = address;
+    if (!address) continue;
+    own[key] = own[`${key}Label`] = address;
+    if (own[`${key}Url`]) own[`${key}Url`] = address; // the text copy prints a Link URL as it is typed
   }
   return own;
 }
