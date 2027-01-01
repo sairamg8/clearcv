@@ -1374,6 +1374,9 @@ function inlinePair(parts) {
   return parts;
 }
 
+/** A job line's text fields, its dates and its place left out: "Web Developer, Globex ⇥ 2020" → ["Web Developer", "Globex"]. */
+export const jobFields = (text) => datedFields(text).filter((p) => !PLACE.test(p) || ROLE.test(p)).flatMap(fieldsOf).flatMap((p) => inlinePair([p]));
+
 /**
  * "Google, Mountain View, CA" → ["Google", "Mountain View, CA"]: a name, then its city and state or country after a comma; else null.
  * `company`: the text is known to be a company ("Role at Company"), so a firm's role word ("Gensler Architects") does not stop it.

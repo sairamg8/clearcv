@@ -1,7 +1,7 @@
 // Habits of résumés made elsewhere, turned into the lines the text import (importText.js) reads: columns set apart
 // with blanks, a "Name:" label, an employment type on a line of its own, "B.Tech from … with 78% in 2023". Plain text
 // in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
-import { BULLET, dated, headingType, readDateRange } from './importText.js';
+import { BULLET, dated, headingType, jobFields, readDateRange } from './importText.js';
 
 const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 
@@ -57,11 +57,14 @@ export const REFERENCES_REMARK = /^references?\s+(?:(?:are|will\s+be)\s+)?(?:ava
 const EMPLOYMENT = '(?:full|part)[- ]time|contract|internship|freelance|self-employed|permanent|temporary|seasonal|apprenticeship';
 const EMPLOYMENT_LINE = new RegExp(`^(?:${EMPLOYMENT})$`, 'i');
 const EMPLOYMENT_PIECE = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})(?=\\s+[·•|]\\s|\\t|$)`, 'i');
+/** What can be all a job says of its employer ("Self-employed") or of its title ("Internship"). */
+const EMPLOYMENT_FIELD = /^(?:internship|apprenticeship|self-employed)$/i;
 
 /**
  * A job's lines with its employment type ("Full-time", LinkedIn's) taken out and kept on its dated line (`types`), whose
  * entry's text it leads: on a line of its own, or after the employer ("Bluebird · Full-time"), it was read as the employer.
- * With no dated line near it, it stays where it is.
+ * With no dated line near it, it stays where it is, and so does a "Self-employed" or an "Internship" that is the job's
+ * only employer or title.
  */
 export function employmentTypes(lines) {
   // The nearest dated line over or under line `i`, not past a list, nor past a blank line but where `gaps` says so. Four
@@ -73,6 +76,12 @@ export function employmentTypes(lines) {
     }
     return -1;
   };
+  // Whether the job whose header runs from line `from` to `to`, or starts some lines over it, has an employer and a title.
+  const whole = (from, to) => {
+    let at = from;
+    while (at > 0 && from - at < 4 && !lines[at].gap && !BULLET.test(lines[at - 1].text) && !dated(lines[at - 1])) at -= 1;
+    return lines.slice(at, to + 1).flatMap((l) => jobFields(l.text)).filter((p) => !EMPLOYMENT_LINE.test(p)).length > 1;
+  };
   const rest = lines.map((l) => l.text); // each line without its type, null for one that was its type alone
   const types = lines.map(() => []);
   lines.forEach((l, i) => {
@@ -82,7 +91,11 @@ export function employmentTypes(lines) {
     const under = alone && i > 0 && !BULLET.test(lines[i - 1].text) && dated(lines[i - 1]);
     const at = piece && dated(l) ? i : under ? i - 1 : [nearest(i, 1), nearest(i, -1), nearest(i, 1, true)].find((k) => k >= 0);
     if (at === undefined) return;
-    types[at].push(alone ? l.text : piece[1]);
+    const type = alone ? l.text : piece[1];
+    // After the dates on their line stands the place: no type is one.
+    const afterDate = piece && dated({ text: l.text.slice(0, piece.index) });
+    if (EMPLOYMENT_FIELD.test(type) && !afterDate && !whole(Math.min(i, at), Math.max(i, at))) return;
+    types[at].push(type);
     rest[i] = alone ? null : l.text.slice(0, piece.index) + l.text.slice(piece.index + piece[0].length);
   });
   return lines.flatMap((l, i) => {
