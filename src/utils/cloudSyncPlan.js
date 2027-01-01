@@ -43,10 +43,12 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  *   lineage       the copies this browser has seen (cloudSyncLineage.createLineage), or null
  * Returns
  *   merged       the list to load: newer copy wins, deletions left out — but by `lineage` (R2-004):
- *                a copy here that the cloud had takes the cloud's other one, and a résumé changed
- *                on both sides keeps this copy and gets the cloud's as "<name> (conflict copy)" —
- *                the newer copy used to win, and the other side's edit was gone everywhere
- *   sets         the merged résumés the account lacks or holds an older copy of → write them.
+ *                a copy here that the cloud had takes the cloud's other one, one changed only here
+ *                stays, and a résumé changed on both sides keeps this copy and gets the cloud's as
+ *                "<name> (conflict copy)" — the newer copy used to win, and the other side's edit
+ *                was gone everywhere
+ *   sets         the merged résumés the account lacks or holds an older copy of (by `lineage`,
+ *                else by time) → write them.
  *                Only those: writing back a copy just read put it over an edit another device
  *                made before the batch arrived (R8-4) — and an edited sample an older build
  *                flagged, written back without its flag (below)
@@ -135,10 +137,10 @@ export function planInitialSync({ local = [], deletions = [], cloud = [], cloudD
   ])];
 
   const live = docs.filter((r) => !r.deleted && !excluded.has(r.id));
-  const { pulled, forked, copies } = lineage ? sortOut(local.filter(hasId), live, lineage) : { pulled: new Set(), forked: new Set(), copies: [] };
-  const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !forked.has(r.id)), excluded);
+  const { pulled, ours, copies } = lineage ? sortOut(local.filter(hasId), live, lineage) : { pulled: new Set(), ours: new Set(), copies: [] };
+  const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !ours.has(r.id)), excluded);
   // `!(>=)`: a copy with no time of its own, on either side, is written.
-  const sets = merged.filter((r) => { const c = byId.get(r.id); return !c || c.deleted || revived.has(r.id) || forked.has(r.id) || !(c.updatedAt >= r.updatedAt); });
+  const sets = merged.filter((r) => { const c = byId.get(r.id); return !c || c.deleted || revived.has(r.id) || ours.has(r.id) || !(c.updatedAt >= r.updatedAt); });
   return { merged, sets, flags, marks, hardDeletes, listAdd: hardDeletes, listRemove: listRemove.filter((id) => merged.some((r) => r.id === id)), handled };
 }
 

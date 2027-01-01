@@ -115,7 +115,6 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       // out is not marked seen: its deletion, sent next, still finds another device's newer one (R8-0).
       const left = goneFrom(sendable);
       const { writes, copies, deletes, back } = checkFlush({ writes: sendable.filter((r) => !left.has(r.id)), deletes: queuedDeletes, docs, lineage: s.lineage });
-      s.lineage.synced(docs.filter((d) => !left.has(d.id)));
       // A résumé the cloud had and has no longer may have been deleted on another device: an edit
       // of it made here — a version the cloud never had — was made where that deletion was never
       // seen, so it wins and comes off the deletion list (R2-029). Until then it was written under
@@ -129,6 +128,9 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       // Deleted while the deletion list was read, too: neither written nor taken off that list.
       const late = goneFrom(writes);
       const written = writes.filter((r) => !late.has(r.id));
+      // Seen from here on, as their conflict copies go out with this flush. Noted before the list was read, a
+      // read of it that failed left another device's copy known with no copy of it kept, for the next sync to replace.
+      s.lineage.synced(docs.filter((d) => !left.has(d.id)));
       // In a demo account a deleted original is flagged, not removed: its last copy stays in the
       // cloud so that restoring the originals on any device brings back the edited version.
       // Writing it again (a restore) replaces the whole document, flag included.

@@ -135,7 +135,7 @@ on hover); what a failure means: `src/utils/cloudSyncRetry.js`.
 
 1. Fetch all `users/{uid}/resumes`
 2. Fetch `users/{uid}/meta/deletions`
-3. Merge with local using `updatedAt` and deleted ID sets
+3. Merge with local by the versions this browser knows (below), by `updatedAt` where it knows none, and by deleted ID sets
 4. Batch write merged set back to Firestore
 5. `store.loadResumes(merged)`
 
@@ -166,6 +166,7 @@ equality only, never by clock. The store keeps the cloud's versions it last knew
 | A flush finds a copy in the cloud this page never saw (another device edited it since) | both kept: this page's copy under its id, the other one as a new résumé **"<name> (conflict copy)"** — on every device; its id comes from the résumé and the other device's version, so two tabs that find the same conflict write one copy (R5-HUNT6) |
 | A deletion made from a copy older than the cloud's | not sent: the newer copy comes back (as R8-0 at a first sync) |
 | First sync: the copy here is one the cloud had, the cloud's is newer | the cloud's loads, whatever the clocks say |
+| First sync: changed only here (an offline edit, one held back), the cloud's copy still one this browser knows | the copy here is written, whatever the clocks say |
 | First sync: changed on both sides (an offline edit, even across a reload; one held back as too large or refused, which counts as sent only once the server took it) | both kept, as above |
 | First sync: the cloud's copy was to load, but the résumé was typed in, deleted or put back here while the batch was on its way | the cloud's copy is not counted as seen: the next flush keeps both, or lets the newer copy come back after a deletion |
 | The tab is shown again ≥ 10 s after the account was read | the account is read again, so the next edit starts from the other device's copy |

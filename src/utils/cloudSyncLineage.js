@@ -9,6 +9,7 @@
 //     this browser's copy under its id (the editor open on it is not changed under the user), and
 //     the other device's as a new résumé, "<name> (conflict copy)";
 //   - a copy here unchanged since then takes the cloud's newer one;
+//   - one changed only here is sent, whatever the clocks say;
 //   - a deletion made from a copy older than the cloud's is not sent: the newer copy comes back,
 //     as a deletion made offline already did at a first sync (R8-0).
 // With no version of a résumé known — a list from before this build, a résumé new here — the
@@ -69,27 +70,34 @@ export function conflictCopy(doc, id = conflictId(doc)) {
 
 /**
  * A first sync's résumés here (`local`) against the account's live copies (`docs`: not deleted,
- * not left out of the merge), by what `lineage` knows. Returns { pulled, forked, copies }:
+ * not left out of the merge), by what `lineage` knows. Returns { pulled, ours, copies }:
  *   pulled  ids whose copy here is one the cloud had: the cloud's newer copy is loaded, whatever
  *           the clocks say
- *   forked  ids changed on both sides: the copy here is kept and written
- *   copies  the cloud's copies of the forked ones, as new résumés (conflictCopy)
+ *   ours    ids changed here since the cloud had them: the copy here is kept and written, whatever
+ *           the clocks say
+ *   copies  the cloud's copies of those changed there too, as new résumés (conflictCopy)
  */
 export function sortOut(local, docs, lineage, copyId = conflictId) {
   const here = new Map(local.filter(Boolean).map((r) => [r.id, r]));
   const pulled = new Set();
-  const forked = new Set();
+  const ours = new Set();
   const copies = [];
   for (const doc of docs) {
     const mine = here.get(doc.id);
-    if (!mine || mine.updatedAt === doc.updatedAt || !lineage.elsewhere(doc.id, doc.updatedAt)) continue;
-    if (lineage.isSynced(doc.id, mine.updatedAt)) pulled.add(doc.id);
-    else {
-      forked.add(doc.id);
+    if (!mine || mine.updatedAt === doc.updatedAt || !lineage.knows(doc.id)) continue;
+    const theirs = lineage.elsewhere(doc.id, doc.updatedAt);
+    if (lineage.isSynced(doc.id, mine.updatedAt)) {
+      if (theirs) pulled.add(doc.id);
+    } else if (theirs) {
+      ours.add(doc.id);
       copies.push(conflictCopy(doc, copyId(doc)));
+    } else if (Number.isFinite(mine.updatedAt)) {
+      // The cloud still has a copy known here, and the one here is an edit it never had. The times
+      // used to decide: an edit stamped by a slow clock was replaced by the copy it was made from.
+      ours.add(doc.id);
     }
   }
-  return { pulled, forked, copies };
+  return { pulled, ours, copies };
 }
 
 /**
