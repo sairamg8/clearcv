@@ -2131,8 +2131,11 @@ function entriesOf(type, lines, aside) {
         // degree and a list follows it right away.
         const spaced = n.gap && n.loose && pieces(n.text).length === 1 && (ROLE.test(n.text) || (type === 'education' && DEGREE.test(n.text)))
           && (info[i + 1] ? info[i + 1].bullet : type === 'education');
-        // "Clients: Acme, Globex" under a job is its text, no employer.
-        const about = JOB.has(type) && /^\p{Lu}[^:\t\d]{1,30}:\s/u.test(n.text) && !JOB_LABEL.test(n.text) && !EMPLOYER_LABEL.test(n.text) && !ROLE_LABEL.test(n.text);
+        // "Clients: Acme, Globex" under a job is its text, no employer. But "Senior Consultant: Financial Services" under
+        // an employer with no title yet is the title: a role among other words ("Supervisor: Pat Example" is a label).
+        const label = /^\p{Lu}[^:\t\d]{1,30}(?=:\s)/u.exec(n.text)?.[0] ?? '';
+        const titled = /\S\s+\S/.test(label) && ROLE.test(label) && !ROLE.test(L.text) && !titleOver(L);
+        const about = JOB.has(type) && label && !titled && !JOB_LABEL.test(n.text) && !EMPLOYER_LABEL.test(n.text) && !ROLE_LABEL.test(n.text);
         if (!about && !n.bullet && (!n.gap || spaced) && !n.date && n.hint !== 'entry' && n.text.length <= 100 && !/[.!?]$/.test(n.text)
           && !titleOfNext(L, n) && !(schoolOver(L) && !(pieces(n.text).length === 1 && PLACE.test(n.text)))) { header.push(n); i += 1; }
       }
