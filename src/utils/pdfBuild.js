@@ -320,7 +320,7 @@ async function build(kind, resume, options) {
 
 /**
  * The résumé's PDF, as Export PDF downloads it and the preview paints it (renderResumePdf).
- * `{ reportFont: false }` for a page picture: the editor's font notice is left as it was.
+ * `{ reportFont: false }` for a page picture or an application copy: the editor's font notice is left as it was.
  */
 export const buildResumePdf = (resume, options) => build('resume', resume, options);
 
@@ -332,9 +332,9 @@ export async function warmPdfBuild(resume) {
   return run({ id: ++nextId, kind: 'warm', resume: await withPrintablePhotos(resume) });
 }
 
-/** Build and download the résumé's PDF (exportToPDFReact). */
-export async function exportResumePdf(resume, filename = 'resume.pdf') {
-  const blob = await buildResumePdf(resume);
+/** Build and download the résumé's PDF (exportToPDFReact); `options` are buildResumePdf's. */
+export async function exportResumePdf(resume, filename = 'resume.pdf', options) {
+  const blob = await buildResumePdf(resume, options);
   downloadBlob(blob, filename);
   return blob;
 }

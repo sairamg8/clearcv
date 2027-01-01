@@ -68,7 +68,8 @@ export function useEditorExports({ resume, letterTab: letterOpen, activeTab, aut
       const copy = applicationCopy(resume, { workday });
       if (kind === 'pdf') {
         const { exportResumePdf } = await import('@/utils/pdfBuild');
-        await exportResumePdf(copy, base + '.pdf');
+        // The copy prints in Open Sans: the font notice stays the open résumé's (R4-PDF-01).
+        await exportResumePdf(copy, base + '.pdf', { reportFont: false });
       } else if (kind === 'word') {
         const { exportToWord } = await import('@/utils/wordExport');
         await exportToWord(copy, base + '.docx');
