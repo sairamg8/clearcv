@@ -32,7 +32,10 @@ export function InterviewsForm({ interview = null, onSave, onCancel }) {
     e.preventDefault();
     if (blank) return;
     ended.current = true;
-    save(changed());
+    const values = changed();
+    // Left as it was, it closes as Cancel does: written over itself, the job read as updated just now.
+    if (Object.keys(values).length) save(values);
+    else onCancel();
   }
   useCommitOnUnmount(() => {
     if (ended.current || blank) return;
