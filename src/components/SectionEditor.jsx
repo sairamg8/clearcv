@@ -4,6 +4,7 @@ import { SECTION_TYPE_DEFAULTS } from '@/utils/defaultData';
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { PrintsCentred } from '@/components/RichTextEditor';
 import { SortableItemWrapper } from '@/components/SectionEditorShared';
 import { ExperienceItem, EducationItem, ProjectItem, VolunteeringItem, CustomItem } from '@/components/SectionEditorEntryItems';
 import { SkillItem, LanguageItem, CertificationItem, AwardItem, ReferenceItem, InterestItem, NEW_ITEM, ADD_LABEL } from '@/components/SectionEditorLeafItems';
@@ -229,18 +230,20 @@ export const SortableSection = memo(function SortableSection({
         <div className="p-3 space-y-2">
           <DndContext sensors={itemSensors} collisionDetection={closestCenter} onDragEnd={handleItemDragEnd}>
             <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-              {section.items.map(item => (
-                <SectionEntry
-                  key={item.id}
-                  sectionId={section.id}
-                  type={section.type}
-                  item={item}
-                  defaultOpen={item.id === openOnMount.current}
-                  updateItem={updateItem}
-                  removeItem={removeItem}
-                  duplicateItem={duplicateItem}
-                />
-              ))}
+              <PrintsCentred.Provider value={section.settings?.alignment === 'center'}>
+                {section.items.map(item => (
+                  <SectionEntry
+                    key={item.id}
+                    sectionId={section.id}
+                    type={section.type}
+                    item={item}
+                    defaultOpen={item.id === openOnMount.current}
+                    updateItem={updateItem}
+                    removeItem={removeItem}
+                    duplicateItem={duplicateItem}
+                  />
+                ))}
+              </PrintsCentred.Provider>
             </SortableContext>
           </DndContext>
           <button

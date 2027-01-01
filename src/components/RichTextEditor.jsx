@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId } from 'react';
+import { createContext, useContext, useState, useRef, useEffect, useId } from 'react';
 import {
   Bold, Italic, Underline, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight, AlignJustify, Link, Sparkles,
@@ -22,6 +22,9 @@ export function cutPaste(text) {
   return t.slice(0, high >= 0xd800 && high <= 0xdbff ? MAX_PASTE_CHARS - 1 : MAX_PASTE_CHARS);
 }
 
+/** Whether the text of the editors inside prints centred: a section's Alignment, a centred header's summary. */
+export const PrintsCentred = createContext(false);
+
 /**
  * `label` draws a label above the editor; without one, the editor is named by the FieldRow it
  * sits in, or by `ariaLabel` (for an editor under its own heading).
@@ -29,6 +32,7 @@ export function cutPaste(text) {
 export default function RichTextEditor({ label, ariaLabel, value, onChange, placeholder, rows = 3 }) {
   const ref = useRef(null);
   const ids = useFieldIds(label);
+  const centred = useContext(PrintsCentred);
   const isComposing = useRef(false);
   const [optimizerOpen, setOptimizerOpen] = useState(false);
   const [pasteCut, setPasteCut] = useState(false); // the last paste was cut: to MAX_PASTE_CHARS ('chars') or to MAX_FIELD_BLOCKS ('blocks')
@@ -148,6 +152,9 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
   function exec(cmd, val = null) {
     ref.current?.focus();
     const caret = /List$/.test(cmd) ? textCaret(ref.current) : null;
+    // Chrome and Safari write "left" only on a line that stands elsewhere, and the box draws every line at the
+    // left: in text that prints centred "Align left" wrote nothing. Moved right first, the line gets its "left".
+    if (centred && cmd === 'justifyLeft') document.execCommand('justifyRight', false, null);
     document.execCommand(cmd, false, val);
     caret?.();
     emit();
