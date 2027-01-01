@@ -104,18 +104,18 @@ export function cpwtResumeToJsonResume(resume) {
    */
   const layout = [];
   // A résumé As entered prints each date as it is stored — the month picker's "Jan 2020" — and the
-  // file holds it as ISO "2020-01": each stored form that differs goes in `meta.enteredDates`, by its
-  // ISO date, for the import to put back. Before, a round trip printed "2020-01 – 2023-03".
+  // file holds it as ISO "2020-01": each stored form that differs goes in `meta.enteredDates`, by section,
+  // item and field. Two dates can share an ISO month but use different spellings.
   const entered = {};
   const asEntered = dateFormatOf(resume.settings) === DEFAULT_DATE_FORMAT;
   for (const s of entries(resume.sections).filter((section) => section.visible !== false)) {
     const items = shownItems(s.type, s.items);
-    for (const item of asEntered ? items : []) {
+    for (const [index, item] of asEntered ? items.entries() : []) {
       // Not a current entry's kept End Date: the file writes none (R4-DUX-26).
       for (const key of ['startDate', ...(item.current ? [] : ['endDate']), 'date', 'expiry']) {
         const text = storedText(item[key]).trim();
         const iso = isoDate(item[key]);
-        if (text && iso !== text && !Object.hasOwn(entered, iso)) entered[iso] = text;
+        if (text && iso !== text) entered[`${layout.length}:${index}:${key}`] = text;
       }
     }
     // By its own key only: a type named like an Object member ('constructor') is a custom section (R2-109).

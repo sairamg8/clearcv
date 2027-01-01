@@ -41,10 +41,13 @@ const closeSafe = (text) => text.replace(/(^|\s)(#+)(\s*)$/, '$1\\$2$3');
 /** A line that starts with user text: a leading "#", "-", "+", "=" or "3." prints, never a heading or list. */
 const lead = (line) => line.replace(/^([#+=-])/, '\\$1').replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2');
 
+// Escape Markdown delimiters without changing the actual URL.
+const destination = (href) => href.replace(/[\\()]/g, '\\$&');
+
 /** A run's text; a run the PDF links, as [text](href) — one it would not follow, as its text. */
 function runText(run) {
   const href = run.href ? safeHref(run.href) : null;
-  return href && run.text.trim() ? `[${esc(run.text)}](${href})` : esc(run.text);
+  return href && run.text.trim() ? `[${esc(run.text)}](${destination(href)})` : esc(run.text);
 }
 
 /**
@@ -78,7 +81,10 @@ function markedLine(runs) {
       if (keep >= 0) out += open.splice(keep).reverse().join('');
       out += space + want.filter((d) => !open.includes(d)).join('');
       open.push(...want.filter((d) => !open.includes(d)));
-      out += runText({ ...run, text: core });
+      const text = runText({ ...run, text: core });
+      // An unescaped ! followed by a link would embed an image.
+      if (text.startsWith('[') && out.endsWith('!')) out = out.slice(0, -1) + '\\!';
+      out += text;
       space = '';
     }
     space += after;
@@ -183,7 +189,7 @@ function entryLines(title, meta, body) {
  */
 function link(url, label) {
   const href = safeHref(url);
-  return href ? `[${esc(label || url)}](${href})` : lead(esc(label || url));
+  return href ? `[${esc(label || url)}](${destination(href)})` : lead(esc(label || url));
 }
 
 /**
@@ -214,7 +220,7 @@ function itemLines(type, item, f, body, settings, opts = {}) {
       const url = f('url');
       const href = safeHref(url);
       const name = f('name');
-      const title = href ? `[${esc(String(name || url).trim())}](${href})` : esc(name);
+      const title = href ? `[${esc(String(name || url).trim())}](${destination(href)})` : esc(name);
       const meta = [f('technologies') ? `Technologies: ${f('technologies')}` : '', shown(dateRange(f('startDate'), end, settings)), href ? '' : url];
       return entryLines(title, [italic(meta)], body());
     }
@@ -230,7 +236,7 @@ function itemLines(type, item, f, body, settings, opts = {}) {
       return entryLines(heading(f('title') || f('name'), f('issuer')), [italic(shown(formatDate(f('date'), settings)))], body());
     case 'references': {
       const mailto = f('email') ? contactHref('email', item) : null;
-      const email = mailto ? `[${esc(f('email'))}](${mailto})` : esc(f('email'));
+      const email = mailto ? `[${esc(f('email'))}](${destination(mailto)})` : esc(f('email'));
       return entryLines(heading(f('name'), joined([f('jobTitle'), f('company')], ', ')),
         [italic(f('relationship')), lead(joined([email, esc(f('phone'))], ' | '))], []);
     }
@@ -257,7 +263,7 @@ function groupLines(group, fieldOf, settings, opts, one) {
     const f = fieldOf(item);
     const end = (item.hiddenFields || []).includes('endDate') ? '' : (item.current ? presentLabel(settings) : f('endDate'));
     const dates = opts.showDates !== false ? dateRange(f('startDate'), end, settings) : '';
-    const role = entryLines(heading(f('role'), ''), [italic([dates, places.roles[k]])], markdownBody(f('description'), item.bullets));
+    const role = entryLines(heading(f('role'), ''), [italic([dates, places.roles[k]])], markdownBody(f('description'), f('bullets')));
     lines.push(...(role[0]?.startsWith('### ') ? [`#${role[0]}`, ...role.slice(1)] : role));
   });
   return lines;
@@ -304,7 +310,7 @@ export function generateMarkdownResume(resume) {
   // Contact details: the PDF's contact lines — each field's Display label, else its address, linked
   // where the PDF links it (a Link URL override through safeHref). R2-129: a label never printed,
   // and an override went in as the link unchecked.
-  const contacts = contactItems(p).map(({ value, href }) => (href ? `[${esc(value)}](${href})` : esc(value)));
+  const contacts = contactItems(p).map(({ value, href }) => (href ? `[${esc(value)}](${destination(href)})` : esc(value)));
 
   if (contacts.length > 0) {
     lines.push(lead(contacts.join(' • ')));
@@ -332,7 +338,7 @@ export function generateMarkdownResume(resume) {
     const opts = resolveSection(s, templateId(resume.template)).settings;
     const one = (item) => {
       const f = fieldOf(item);
-      return itemLines(s.type, item, f, () => markdownBody(f('description'), item.bullets), settings, opts);
+      return itemLines(s.type, item, f, () => markdownBody(f('description'), f('bullets')), settings, opts);
     };
     const body = LIST_TYPES.has(s.type)
       ? listLines(s.type, items, fieldOf)

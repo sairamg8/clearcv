@@ -6,7 +6,7 @@ import { SECTION_TYPE_DEFAULTS } from './defaultDataSectionTypes.js';
 import { getStarterSettings } from './starterTemplates.js';
 import { DATA_VERSION } from './dataVersion.js';
 import { isText, storedText } from './storedText.js';
-import { entries, richFrom } from './jsonResumeText.js';
+import { entries, isoDate, richFrom } from './jsonResumeText.js';
 import { customItem, fileEntries, PUBLICATIONS, SECTION_KEYS } from './jsonResumeSections.js';
 import { CONTACT_FIELDS } from './contacts.js';
 import { templateId } from '../constants/templates.js';
@@ -219,15 +219,20 @@ export function jsonResumeToCpwtResume(jsonResume, customId) {
 /** An entry's dates: the fields a date of the file is read into. */
 const DATE_KEYS = new Set(['startDate', 'endDate', 'date', 'expiry']);
 
-/**
- * `sections` with each date back in the form the résumé stored it, for a file As entered: the
- * export's `meta.enteredDates` holds each stored date ("Jan 2020") by the ISO one the file prints
- * ("2020-01"). Before, the round trip printed every date As entered in its ISO form.
- */
+// Restore each field independently. Older files keyed the spelling by ISO date.
+// Ignore stale metadata if the date was edited in another JSON Resume tool.
 function enteredDates(sections, map) {
   if (!isRecord(map)) return sections;
-  const back = (v) => (typeof v === 'string' && Object.hasOwn(map, v) && isText(map[v]) && storedText(map[v]).trim() ? storedText(map[v]).trim() : v);
-  return sections.map((s) => ({ ...s, items: s.items.map((item) => Object.fromEntries(Object.entries(item).map(([k, v]) => [k, DATE_KEYS.has(k) ? back(v) : v]))) }));
+  sections.forEach((section, i) => section.items.forEach((item, j) => {
+    for (const key of DATE_KEYS) {
+      const value = item[key];
+      if (!value || typeof value !== 'string') continue;
+      const path = `${i}:${j}:${key}`;
+      const original = Object.hasOwn(map, path) ? map[path] : map[value];
+      if (isText(original) && isoDate(original) === value) item[key] = storedText(original).trim();
+    }
+  }));
+  return sections;
 }
 
 /**

@@ -57,7 +57,7 @@ function richTextLines(html) {
 /** An entry's description (unless hidden), then its legacy bullets, as the PDF prints them. */
 function bodyLines(item, hidden) {
   const lines = hidden.has('description') ? [] : richTextLines(item.description);
-  for (const b of Array.isArray(item.bullets) ? item.bullets : []) {
+  for (const b of !hidden.has('bullets') && Array.isArray(item.bullets) ? item.bullets : []) {
     const text = String(b ?? '').replace(/\s+/g, ' ').trim();
     if (text) lines.push(`* ${text}`);
   }

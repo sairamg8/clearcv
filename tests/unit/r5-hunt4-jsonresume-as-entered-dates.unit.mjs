@@ -40,3 +40,18 @@ test('the file itself still holds ISO dates; another Date format keeps them as t
   assert.equal(back.sections[0].items[0].startDate, '2020-01');
   assert.equal(formatDate(back.sections[0].items[0].startDate, back.settings), 'Jan 2020');
 });
+
+test('the same month in different fields retains each spelling', () => {
+  const resume = resumeIn({});
+  resume.sections[0].items[1].endDate = '2020-01';
+  resume.sections[1].items[0].endDate = 'January 2020';
+  assert.equal(generateAtsPlainText(roundTrip(resume)), generateAtsPlainText(resume));
+});
+
+test('old month keys still import and external date edits win over saved spellings', () => {
+  const file = cpwtResumeToJsonResume(resumeIn({}));
+  file.work[0].startDate = '2021-02';
+  assert.equal(jsonResumeToCpwtResume(file).sections[0].items[0].startDate, '2021-02');
+  file.meta.enteredDates = { '2021-02': 'Feb 2021' };
+  assert.equal(jsonResumeToCpwtResume(file).sections[0].items[0].startDate, 'Feb 2021');
+});

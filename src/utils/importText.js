@@ -199,6 +199,9 @@ function imagesOff(text) {
   let from = 0; // text before it is in `out`
   let next = 0; // where to look for the next "!["
   for (let at = text.indexOf('![', next); at !== -1; at = text.indexOf('![', next)) {
+    let before = at;
+    while (before && text[before - 1] === '\\') before -= 1;
+    if ((at - before) % 2) { next = at + 1; continue; }
     const close = ends[at + 2];
     const end = close >= 0 && text[close + 1] === '(' && lastParen >= close + 2 ? text.indexOf(')', close + 2) : -1;
     if (end === -1) { next = at + 1; continue; }
@@ -209,15 +212,22 @@ function imagesOff(text) {
 }
 
 /**
- * `text` with each link, "[label](url "title")", replaced by `replace(label, url)`: the pattern
- * /\[((?:\\.|\[(?:\\.|[^\]\\])*\]|[^\]\\[])*)\]\(([^)\s]*)[^)]*\)/g. A label holds escapes, pairs of brackets
+ * Replace [label](url "title"), respecting escaped parentheses in the URL.
+ * A label holds escapes, pairs of brackets
  * and other characters but "[", "]" and "\"; where one scan of a label meets another's, they end alike, so it
  * is read from each place once.
  */
 function linksReplace(text, replace) {
   if (!text.includes('](')) return text;
   const ends = bracketEnds(text);
-  const lastParen = text.lastIndexOf(')');
+  // Skip escaped parentheses in destinations. Cache misses for malformed lines.
+  const endOfLink = forwardSearch((from) => {
+    for (let i = from; i < text.length; i += 1) {
+      if (text[i] === '\\') i += 1;
+      else if (text[i] === ')') return i;
+    }
+    return -1;
+  });
   const labelEnd = new Int32Array(text.length + 2).fill(-2); // from an item's start: the "]" ending the label, -1 for none
   const readLabel = (start) => {
     const path = [];
@@ -245,11 +255,12 @@ function linksReplace(text, replace) {
   let next = 0;
   for (let at = text.indexOf('[', next); at !== -1; at = text.indexOf('[', next)) {
     const close = readLabel(at + 1);
-    if (close < 0 || text[close + 1] !== '(' || lastParen < close + 2) { next = at + 1; continue; }
+    const end = close >= 0 && text[close + 1] === '(' ? endOfLink(close + 2) : -1;
+    if (end < 0) { next = at + 1; continue; }
     let hrefEnd = close + 2;
-    while (hrefEnd < text.length && text[hrefEnd] !== ')' && !isSpace(text[hrefEnd])) hrefEnd += 1;
-    const end = text.indexOf(')', hrefEnd);
-    out += text.slice(from, at) + replace(text.slice(at + 1, close), text.slice(close + 2, hrefEnd));
+    while (hrefEnd < end && !isSpace(text[hrefEnd])) hrefEnd += 1;
+    const href = text.slice(close + 2, hrefEnd).replace(/\\([\\()])/g, '$1');
+    out += text.slice(from, at) + replace(text.slice(at + 1, close), href);
     from = next = end + 1;
   }
   return out + text.slice(from);
