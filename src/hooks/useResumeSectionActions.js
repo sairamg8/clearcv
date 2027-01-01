@@ -1,6 +1,7 @@
 import { SECTION_TYPE_DEFAULTS } from '../utils/defaultDataSectionTypes.js';
 import { newId } from '../utils/ids.js';
 import { newSectionGrid } from '../templates/pdf/shared/templateSectionDefaults.js';
+import { sectionPreset } from '../constants/atsProfessional.js';
 
 /** An entry's deep copy under a fresh id, with the prefix of the one it copies ('exp_…' → 'exp_…'). */
 function copyOfItem(item) {
@@ -49,7 +50,7 @@ export function createSectionActions(patchActive) {
     if (initialItem) {
       section.items = [initialItem];
     }
-    patchActive(r => ({ ...r, sections: [...r.sections, newSectionGrid(section, r.template, r.settings?.templatePreset)] }));
+    patchActive(r => ({ ...r, sections: [...r.sections, newSectionGrid(section, r.template, sectionPreset(r.settings))] }));
     return id;
   }
 

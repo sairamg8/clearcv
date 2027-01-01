@@ -43,7 +43,8 @@ normalizeResume checks a résumé's (numbers in range, colours as '#rrggbb', Nam
 Heading Font as text), so a saved design from an imported .json cannot put unchecked values on the
 résumé it is picked for. ATS Professional's id prints two things itself, dates beside the title and no
 "Name · Page 2" line in the PDF: `withPresetPrints` (`src/constants/atsProfessional.js`) writes them out as
-`datePlacement` and `runningHeader: false` wherever the look is kept without the id.
+`datePlacement` and `runningHeader: false` wherever the look is kept without the id. A section added or reset takes
+ATS Professional's layout on a design saved from it too: `sectionPreset` there knows it by `runningHeader: false`.
 
 ### The Sidebar's column layout (R2-147-col)
 
