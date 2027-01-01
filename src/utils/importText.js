@@ -67,7 +67,7 @@ export function headingType(text) {
 // ── Lines ────────────────────────────────────────────────────────────────────
 
 /** A list item's mark at the start of a line: •, -, *, 1., a), iv. … */
-const BULLET = /^\s*(?:[•◦▪▫▸►‣⁃●○■□✓✔➢➤*+\-–—]|\(?\d{1,2}[.)]|\(?[a-z][.)]|\(?[ivx]{1,4}[.)])\s+/i;
+export const BULLET = /^\s*(?:[•◦▪▫▸►‣⁃●○■□✓✔➢➤*+\-–—]|\(?\d{1,2}[.)]|\(?[a-z][.)]|\(?[ivx]{1,4}[.)])\s+/i;
 const NUMBERED = /^\s*\(?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+/i;
 /** A line of dashes, equals or underscores under a heading (the ATS text's rule). */
 const RULE = /^\s*[-=_─━—–]{3,}\s*$/;
@@ -1060,7 +1060,7 @@ const pieces = (text) => text.split(/\t|\s+[|·•]\s+/).map((s) => s.trim()).fi
     return out;
   }, []);
 /** Whether a line holds a date: an entry heading with one under it is no grouped employer (loneFields, roleEntries). */
-const dated = (l) => pieces(l.text).some((p) => readDateRange(p) || trailingDate(p));
+export const dated = (l) => pieces(l.text).some((p) => readDateRange(p) || trailingDate(p));
 /** A header piece's fields: "Company — Role", "Company - Role". */
 const fieldsOf = (text) => text.split(/\s+[—–]\s+|\s+-\s+/).map((s) => s.trim()).filter(Boolean);
 
@@ -1676,7 +1676,7 @@ function joinWrappedEmployers(lines) {
         const parts = lines[j].text.split('\t');
         if (parts.length > 1) {
           if (parts.length === 2 && readDateRange(parts[1]) && /^Job Title: /i.test(lines[j + 1]?.text || '')) {
-            first = { ...first, text: lines.slice(i, j + 1).map((line) => line.text).join(' ') };
+            first = { ...first, types: lines[j].types, text: lines.slice(i, j + 1).map((line) => line.text).join(' ') };
             i = j;
           }
           break;
@@ -2172,7 +2172,8 @@ function entriesOf(type, lines, aside) {
     entries[0].body.unshift(...preamble);
   }
   const leads = JOB.has(type) ? sectionLeads(type, entries) : undefined;
-  return entries.map((e) => entryOf(type, e.header, e.body, aside, leads));
+  // A job's employment type (employmentTypes) leads its text.
+  return entries.map((e) => entryOf(type, e.header, [...e.header.flatMap((l) => l.types || []), ...e.body], aside, leads));
 }
 
 /**

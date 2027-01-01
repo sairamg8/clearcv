@@ -1,7 +1,7 @@
 // Habits of résumés made elsewhere, turned into the lines the text import (importText.js) reads: columns set apart
 // with blanks, a "Name:" label, an employment type on a line of its own, "B.Tech from … with 78% in 2023". Plain text
 // in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
-import { headingType, readDateRange } from './importText.js';
+import { BULLET, dated, headingType, readDateRange } from './importText.js';
 
 const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
 
@@ -55,28 +55,40 @@ export function nameUnderColumn(lines, heading, headline) {
 export const REFERENCES_REMARK = /^references?\s+(?:(?:are|will\s+be)\s+)?(?:available|provided|furnished)\b.{0,30}\brequest\.?$/i;
 
 const EMPLOYMENT = '(?:full|part)[- ]time|contract|internship|freelance|self-employed|permanent|temporary|seasonal|apprenticeship';
-const PLACE_LINE = /^(?:remote|hybrid|\p{Lu}[\p{L} .'’-]{1,30}(?:,\s*\p{Lu}[\p{L} .'’-]{1,30}){1,2})$/iu;
 const EMPLOYMENT_LINE = new RegExp(`^(?:${EMPLOYMENT})$`, 'i');
-const EMPLOYMENT_END = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})$`, 'i');
+const EMPLOYMENT_PIECE = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})(?=\\s+[·•|]\\s|\\t|$)`, 'i');
 
 /**
- * A job's lines with its employment type ("Full-time", LinkedIn's) under its dated line, where it is text: over it, or
- * after the employer ("Bluebird · Full-time"), it was read as the employer.
+ * A job's lines with its employment type ("Full-time", LinkedIn's) taken out and kept on its dated line (`types`), whose
+ * entry's text it leads: on a line of its own, or after the employer ("Bluebird · Full-time"), it was read as the employer.
+ * With no dated line near it, it stays where it is.
  */
 export function employmentTypes(lines) {
-  const out = [];
-  let held = null;
-  const dated = (l) => l.text.split('\t').some((p) => readDateRange(p.trim()));
-  for (const [i, l] of lines.entries()) {
-    if (EMPLOYMENT_LINE.test(l.text)) { if (out.length && dated(out.at(-1))) out.push(l); else held = { ...l, gap: false }; continue; }
-    const end = EMPLOYMENT_END.exec(l.text);
-    if (end) held = { text: end[1], depth: 0, gap: false };
-    out.push(end ? { ...l, text: l.text.slice(0, end.index) } : l);
-    // The job's place, on the line under its dates, stays right under them.
-    if (held && !end && (dated(l) ? !PLACE_LINE.test(lines[i + 1]?.text ?? '') : dated(lines[i - 1] ?? { text: '' }))) { out.push(held); held = null; }
-  }
-  if (held) out.push(held);
-  return out;
+  // The nearest dated line over or under line `i`, not past a list, nor past a blank line but where `gaps` says so. Four
+  // lines are as far as a job's header goes. -1 for none.
+  const nearest = (i, step, gaps = false) => {
+    for (let k = i + step; lines[k] && Math.abs(k - i) <= 4; k += step) {
+      if (BULLET.test(lines[k].text) || (!gaps && lines[Math.max(k, k - step)].gap)) return -1;
+      if (dated(lines[k])) return k;
+    }
+    return -1;
+  };
+  const rest = lines.map((l) => l.text); // each line without its type, null for one that was its type alone
+  const types = lines.map(() => []);
+  lines.forEach((l, i) => {
+    const alone = !l.hint && EMPLOYMENT_LINE.test(l.text);
+    const piece = alone || BULLET.test(l.text) ? null : EMPLOYMENT_PIECE.exec(l.text);
+    if (!alone && !piece) return;
+    const under = alone && i > 0 && !BULLET.test(lines[i - 1].text) && dated(lines[i - 1]);
+    const at = piece && dated(l) ? i : under ? i - 1 : [nearest(i, 1), nearest(i, -1), nearest(i, 1, true)].find((k) => k >= 0);
+    if (at === undefined) return;
+    types[at].push(alone ? l.text : piece[1]);
+    rest[i] = alone ? null : l.text.slice(0, piece.index) + l.text.slice(piece.index + piece[0].length);
+  });
+  return lines.flatMap((l, i) => {
+    if (rest[i] === null) return [];
+    return rest[i] === l.text && !types[i].length ? [l] : [{ ...l, text: rest[i], types: types[i] }];
+  });
 }
 
 /** "05/2018 – Present, 40 hours/week, Salary: $98,000", a federal résumé's: the dates, then what follows them as text under them. */
