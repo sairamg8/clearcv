@@ -107,7 +107,8 @@ export function Backlog() {
       beforeId = over.id;
       const to = sections.find((s) => s.shown.some((i) => i.id === over.id));
       if (to && from && to.id === from.id) {
-        const ids = to.shown.map((i) => i.id);
+        // The rows a filter hides count too, as on the Board: after the last one shown comes one of them, not the foot.
+        const ids = to.issues.map((i) => i.id);
         if (ids.indexOf(over.id) > ids.indexOf(a.id)) beforeId = ids[ids.indexOf(over.id) + 1] ?? null;
       }
     }
