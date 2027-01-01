@@ -423,11 +423,12 @@ export const DESIGN = {
   },
   'setting.datePlacement': {
     family: 'dates',
-    // The first entry's date starts further left beside its title than at the right margin.
+    // An entry's date, or a school's place on the Timeline (whose dates stand above the title), starts further
+    // left beside its text than at the right margin.
     check: ({ runs }) => {
-      const at = (value) => { const r = runs.find((x) => valueOf(x, 'setting.datePlacement') === value); return r && item(r.snap, '2021')?.x; };
-      const [beside, right] = [at('beside'), at('right')];
-      return beside == null || right == null || beside < right - 20 ? [] : [`beside prints the date at ${beside}, right at ${right}`];
+      const at = (value, text) => { const r = runs.find((x) => valueOf(x, 'setting.datePlacement') === value); return r && item(r.snap, text)?.x; };
+      const moved = ['2021', 'Faro'].map((text) => [text, at('beside', text), at('right', text)]);
+      return moved.some(([, beside, right]) => beside < right - 20) ? [] : moved.map(([text, beside, right]) => `${text}: beside at ${beside}, right at ${right}`);
     },
   },
   'setting.dateFormat': {
