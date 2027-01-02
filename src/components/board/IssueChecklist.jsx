@@ -9,15 +9,20 @@ import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
  * An issue's checklist, as the issue view shows it: a progress bar ("2 of 5 done"), each item
  * with its tick, its text (click to rename) and a delete (with Undo); a field to add the next one (Enter adds
  * and stays, Escape leaves). `items` in, `onChange(items)` out — the store records the change;
- * `readNow()` gives the checklist as the store has it now, for an Undo clicked after this list
- * unmounted (useRemoveWithUndo).
+ * `readNow()` gives the checklist as the store has it now, which every change is made on: an Undo
+ * clicked after this list unmounted (useRemoveWithUndo), an item left open as a sync takes it away.
  */
 export function IssueChecklist({ items = [], onChange, readNow, autoFocus = false }) {
   const [text, setText] = useState('');
   const done = items.filter((c) => c.done).length;
   // A delete is one click, so it offers Undo, as an issue's own delete does (R4-DUX-20).
   const remove = useRemoveWithUndo(items, onChange, readNow);
-  const set = (id, patch) => onChange(items.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  // On the list as it is now, as add and remove: a sync that takes away an item open for renaming has its field save as
+  // it goes, and over the list drawn before, the item came back and the other device's changes went.
+  const set = (id, patch) => {
+    const now = readNow?.() ?? items;
+    if (now.some((c) => c.id === id)) onChange(now.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  };
 
   function add() {
     const t = text.trim();
