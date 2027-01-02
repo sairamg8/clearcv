@@ -117,7 +117,7 @@ describe('contact icon packs in the Design panel (FIDA-39, FIDB-07)', () => {
     });
     // The phone (second icon) is a handset in Filled, Classic and Bold, a smartphone in Modern and Minimal.
     const phone = (label) => packs().filter(`:contains("${label}")`).find('svg').eq(1);
-    phone('Filled').find('path').first().should('have.attr', 'd').and('match', /^M7\.05 2\.6/);
+    phone('Filled').find('path').first().should('have.attr', 'd').and('match', /^M 4\.2 2 H 7\.1 C 8\.2 2/);
     phone('Classic').find('path').first().should('have.attr', 'd').and('match', /^M13\.832 16\.568/);
     phone('Modern').find('rect').should('have.attr', 'x', '7');
     phone('Minimal').find('path').first().should('have.attr', 'd').and('match', /^M7 3\.5h10/);

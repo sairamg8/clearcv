@@ -73,3 +73,10 @@ describe('the PDF worker starts on the dev server (R5-HUNT11-WEBSITE-FREEZE-LEAD
     assert.ok(code.includes(REFRESH), 'PersonalInfoEditor.jsx is still wrapped for Fast Refresh on the dev server');
   });
 });
+
+it('the preview resolves the PDF.js worker to a URL even with linked dependencies', async () => {
+  const modules = await walk('/src/utils/pdfjsLoader.js');
+  const asset = modules.get('/src/utils/pdfWorkerUrl.js');
+  assert.match(asset, /new URL\(["']\/.*pdf\.worker\.min\.mjs["']/);
+  assert.match(asset, /\.href/);
+});

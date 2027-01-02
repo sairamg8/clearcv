@@ -37,7 +37,10 @@ describe('Header Customization on the band (T7)', () => {
       assert.ok(Math.abs(i.x + i.w / 2 - page.W / 2) < 0.5, `${s}: centred`);
     }
     const [left] = await read(await render(make()));
-    for (const s of ['Pat Sample', 'Principal Architect', 'pat@example.com']) assert.ok(item([left], s).x < 18 * MM + 12, `${s}: on the left`);
+    for (const s of ['Pat Sample', 'Principal Architect']) assert.ok(item([left], s).x < 18 * MM + 12, `${s}: on the left`);
+    // The first contact starts at the margin with its 11 × 1.1 pt icon, then a 2 pt gap.
+    const email = item([left], 'pat@example.com');
+    assert.ok(Math.abs(email.x - (18 * MM + 12.1 + 2)) < 0.5, `email after the left icon: ${email.x}`);
   });
 
   it('Name & Title Layout Inline sets the title on the name\'s line, after it', async () => {

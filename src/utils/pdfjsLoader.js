@@ -10,7 +10,7 @@ export function loadPdfjs() {
     // browsers older than ~2025 lack, which would leave those users with no preview at all.
     pdfjsPromise = Promise.all([
       import('pdfjs-dist/legacy/build/pdf.mjs'),
-      import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+      import('@/utils/pdfWorkerUrl'),
     ]).then(([lib, worker]) => {
       lib.GlobalWorkerOptions.workerSrc = worker.default;
       // One worker for every render: a document given a caller-owned worker leaves it running

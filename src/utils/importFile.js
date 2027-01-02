@@ -938,7 +938,7 @@ export function pdfLinesOfPages(pages) {
 async function loadPdfjs() {
   const [lib, worker] = await Promise.all([
     import('pdfjs-dist/legacy/build/pdf.mjs'),
-    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+    import('@/utils/pdfWorkerUrl'),
   ]);
   if (!lib.GlobalWorkerOptions.workerSrc) lib.GlobalWorkerOptions.workerSrc = worker.default;
   return lib;
