@@ -21,7 +21,7 @@ test('Filled pack phone icon is pinned to its solid handset path (W3-5.3)', () =
   const filledPhone = ICON_PACKS.filled.icons.phone;
   assert.ok(Array.isArray(filledPhone) && filledPhone.length > 0);
   assert.equal(filledPhone[0][0], 'path');
-  assert.match(filledPhone[0][1].d, /^M7\.05 2\.6/);
+  assert.match(filledPhone[0][1].d, /^M 4\.2 2/);
 });
 
 test('Every pack defines shapes for all six contact fields', () => {

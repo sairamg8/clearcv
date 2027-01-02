@@ -22,9 +22,12 @@ const GRID_GAP = pxToPt(CONTACT_GRID.gapPx);
 /** The narrowest row two cells and the gap sit side by side in, pt (225 pt at 46 % and 18 pt). */
 const GRID_TWO_COLUMNS = GRID_GAP / (1 - 2 * GRID_CELL);
 
+/** Scale from Design's CSS-px Contact icon size to PDF pt so icons sit slightly larger than the 10.5 pt contact text (12.1 pt box at default 11 px). */
+const CONTACT_ICON_SCALE = 1.1;
+
 /** The contacts' type: the values' size (half a point under the body's, rowContactPt — the Word export's too) and the icons'. */
 function rowSizes(settings) {
-  return { textSize: rowContactPt(settings), iconPt: Math.max(7, pxToPt(settings?.iconSize ?? 11)) };
+  return { textSize: rowContactPt(settings), iconPt: Math.max(7, (settings?.iconSize ?? 11) * CONTACT_ICON_SCALE) };
 }
 
 /**

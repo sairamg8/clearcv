@@ -1,7 +1,7 @@
 // Goal 1 (owner, 2026-09-23): "each case the canvas should render as expected and downloaded PDF have exact
 // same stylings". For every template the app offers, with its defaults and with a heavily customised
 // design, the preview's PDF and the downloaded PDF draw the same pages, and the preview canvas shows
-// exactly the downloaded file's page 1 (parity-helpers.js says how each is measured).
+// exactly the downloaded file on every page (parity-helpers.js says how each is measured).
 import { test, expect } from '@playwright/test';
 import { TEMPLATE_IDS } from '../../src/constants/templates.js';
 import { visitEditor } from './pw-helpers.js';
@@ -19,6 +19,9 @@ const CUSTOM = {
   photoSize: 'lg', photoBorder: 'accent', nameTitleGap: 6, contactGapY: 5,
 };
 const COMBOS = [
+  ...['filled', 'lucide', 'refined', 'minimal', 'bold'].map((iconSet) => ({
+    name: iconSet + ' icons and custom type', template: 'modern', settings: { ...CUSTOM, contactStyle: 'icon', iconSet },
+  })),
   ...TEMPLATE_IDS.flatMap((t) => [
     { name: `${t} · defaults`, template: t, settings: {} },
     { name: `${t} · customised`, template: t, settings: CUSTOM, personal: { photo: PNG_2X2 } },
@@ -37,8 +40,8 @@ test.describe('preview == downloaded PDF', () => {
       const shown = await previewPdf(page);
       const downloaded = await downloadedPdf(page);
       expect(await drawingDiff(shown, downloaded), 'the preview and the download draw the same pages').toEqual([]);
-      const px = await canvasVsPdf(page, downloaded);
-      expect(px.differing, `page 1 on screen vs the downloaded file (${px.width}×${px.height})`).toBe(0);
+      expect(Buffer.from(downloaded).equals(Buffer.from(shown)), 'download uses the exact preview bytes').toBe(true);
+      expect(await canvasVsPdf(page, downloaded)).toBeNull();
     });
   }
 });

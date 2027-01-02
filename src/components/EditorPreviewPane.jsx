@@ -1,3 +1,4 @@
+import { renderPreviewFile } from '@/utils/previewFile';
 import { useNavigate } from 'react-router-dom';
 import { EditorSaveStatus } from '@/components/EditorSaveStatus';
 import { LayoutToggle } from '@/components/LayoutToggle';
@@ -8,7 +9,7 @@ import { buildCoverLetterPdf, buildResumePdf } from '@/utils/pdfBuild';
 
 // Module-level so their identity is stable: PdfPreview re-renders when `render` changes. Built in the
 // PDF worker, as Export PDF is (pdfBuild.js).
-const renderResumePreview = (resume) => buildResumePdf(resume);
+const renderResumePreview = (resume) => renderPreviewFile(resume, buildResumePdf);
 const renderCoverLetterPreview = (resume) => buildCoverLetterPdf(resume, { preview: true });
 
 /** The save status: EditorSaveStatus, which owns the 30 s tick (the name stays exported here). The bar shows it now, not the preview's footer. */

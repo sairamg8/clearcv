@@ -7,8 +7,8 @@ export { PNG };
 
 export const CONTACTS = { email: 'alexandra.johnson@example.com', phone: '+1 555 0100', location: 'San Francisco, CA', website: 'alexjohnson.dev', linkedin: 'linkedin.com/in/alexj' };
 
-/** An icon (11 px = 8.25 pt) and the 2 pt gap before its value: where an icon contact starts. */
-const ICON = 8.25 + 2;
+/** An icon (11 px × 1.1 = 12.1 pt) and the 2 pt gap before its value: where an icon contact starts. */
+const ICON = 12.1 + 2;
 
 /**
  * The letterhead as printed: `contacts` the runs above the body ("Hello") made of the contact

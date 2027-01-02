@@ -4,7 +4,7 @@
 //   1. the preview's PDF and the downloaded PDF are the same document — every page draws the same
 //      operators (measure.snapshot's document-neutral drawing: react-pdf's random font-subset tags and
 //      creation date make the bytes of two renders differ, never what they draw);
-//   2. the canvas on screen is that document — page 1 of the DOWNLOADED file, rasterised by the same
+//   2. the canvas on screen is that document — every page of the DOWNLOADED file, rasterised by the same
 //      pdf.js build at the canvas's own size, matches the preview canvas pixel for pixel.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,32 +78,39 @@ export async function drawingDiff(a, b) {
   return [`they draw differently from operator ${at}: ${l[at]?.slice(0, 120)} vs ${r[at]?.slice(0, 120)}`];
 }
 
-/**
- * Page 1 of `bytes`, rasterised in the page by this checkout's pdf.js at the preview canvas's size, against
- * the preview canvas: { width, height, differing } — the pixels whose colour differs by more than 8 in a channel.
- */
+// Compare every channel on every page, including page count and dimensions.
 export async function canvasVsPdf(page, bytes) {
   return page.evaluate(async (b64) => {
     const lib = await import('/__parity/pdfjs/pdf.mjs');
     lib.GlobalWorkerOptions.workerSrc = '/__parity/pdfjs/pdf.worker.min.mjs'; // the worker the app bundles
     const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const doc = await lib.getDocument({ data, isEvalSupported: false }).promise;
-    const pg = await doc.getPage(1);
-    const shown = document.querySelector('[data-preview-status="ready"] canvas');
-    const viewport = pg.getViewport({ scale: shown.width / pg.view[2] });
-    const mine = document.createElement('canvas');
-    mine.width = Math.round(viewport.width);
-    mine.height = Math.round(viewport.height);
-    await pg.render({ canvasContext: mine.getContext('2d'), viewport, canvas: mine }).promise;
-    if (mine.width !== shown.width || mine.height !== shown.height) return { width: mine.width, height: mine.height, differing: -1, shown: [shown.width, shown.height] };
-    const a = shown.getContext('2d').getImageData(0, 0, shown.width, shown.height).data;
-    const b = mine.getContext('2d').getImageData(0, 0, mine.width, mine.height).data;
-    let differing = 0;
-    for (let i = 0; i < a.length; i += 4) {
-      if (Math.abs(a[i] - b[i]) > 8 || Math.abs(a[i + 1] - b[i + 1]) > 8 || Math.abs(a[i + 2] - b[i + 2]) > 8) differing += 1;
+    try {
+      const pages = document.querySelectorAll('[data-preview-status="ready"] canvas');
+      if (pages.length !== doc.numPages) return { shown: pages.length, downloaded: doc.numPages };
+      for (let index = 0; index < pages.length; index += 1) {
+        const pg = await doc.getPage(index + 1);
+        const shown = pages[index];
+        const viewport = pg.getViewport({ scale: shown.width / pg.view[2] });
+        const mine = document.createElement('canvas');
+        mine.width = Math.round(viewport.width);
+        mine.height = Math.round(viewport.height);
+        await pg.render({ canvasContext: mine.getContext('2d'), viewport, canvas: mine }).promise;
+        if (mine.width !== shown.width || mine.height !== shown.height) return { width: mine.width, height: mine.height, differing: -1, shown: [shown.width, shown.height] };
+        const a = shown.getContext('2d').getImageData(0, 0, shown.width, shown.height).data;
+        const b = mine.getContext('2d').getImageData(0, 0, mine.width, mine.height).data;
+        let differing = 0;
+        for (let i = 0; i < a.length; i += 1) {
+          if (a[i] !== b[i]) differing += 1;
+        }
+        if (differing) return { page: index + 1, differing };
+        mine.width = 0;
+        pg.cleanup();
+      }
+      return null;
+    } finally {
+      await doc.loadingTask.destroy();
     }
-    await doc.loadingTask.destroy();
-    return { width: mine.width, height: mine.height, differing };
   }, Buffer.from(bytes).toString('base64'));
 }
 

@@ -1,3 +1,4 @@
+import { previewFile } from '@/utils/previewFile';
 import { withPrintablePhotos } from '@/utils/printableImage';
 import { faceFetched, noteBuild, setFacesBorrowed, setFontFallback } from '@/utils/fontFallback';
 import { downloadBlob } from '@/utils/download';
@@ -334,7 +335,7 @@ export async function warmPdfBuild(resume) {
 
 /** Build and download the résumé's PDF (exportToPDFReact); `options` are buildResumePdf's. */
 export async function exportResumePdf(resume, filename = 'resume.pdf', options) {
-  const blob = await buildResumePdf(resume, options);
+  const blob = await ((!options && previewFile(resume)) || buildResumePdf(resume, options));
   downloadBlob(blob, filename);
   return blob;
 }

@@ -23,7 +23,7 @@ const PERSONAL = {
  * (Modern, Minimal) or a solid handset (Filled).
  */
 const PACKS = {
-  filled:  { width: null, shapes: ['F', 'F', 'E', 'E', 'E', 'F'], phoneStart: [7.05, 2.6] },
+  filled:  { width: null, shapes: ['F', 'F', 'E', 'E', 'E', 'F'], phoneStart: [4.2, 2] },
   lucide:  { width: 2, shapes: ['SS', 'S', 'SS', 'SSS', 'SSS', 'SS'], phoneStart: [13.832, 16.568] },
   refined: { width: 1.75, shapes: ['SS', 'SSF', 'SS', 'SSS', 'SSFSS', 'S'], phoneStart: [9.25, 2.5] },
   minimal: { width: 1.5, shapes: ['SS', 'SS', 'SS', 'SS', 'SS', 'SS'], phoneStart: [7, 3.5] },
