@@ -29,7 +29,7 @@ export function NewResume({ store }) {
   const source = sources.find((r) => r.id === fromId) ?? sources[0] ?? null;
   // With none, the looks are drawn over the settings a blank résumé starts with (its accent and text
   // colour), so a card shows the page a click makes (R4-DSN-03), not each template's own default blue.
-  const cards = pickerCards(source?.settings || defaultSettings('classic'), savedDesigns(store.appState.resumes));
+  const cards = pickerCards(source?.settings || defaultSettings('classic'), savedDesigns(store.appState.resumes), source?.template);
   const shown = filterCards(cards, { category });
 
   // The new résumé replaces /new in the history: Back from the editor goes to the dashboard.

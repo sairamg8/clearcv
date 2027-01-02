@@ -9,7 +9,8 @@ const BOX = '-mx-1.5 w-[calc(100%+0.75rem)] rounded-md border px-1.5 py-0.5';
  * Text that turns into a field when clicked — an issue's title, a job's role, a column's name.
  *
  * - `value`, `onCommit(next)` — called only with a changed, non-blank value: a blank field
- *   reverts, so a title is never saved as ''. Single-line values are trimmed.
+ *   reverts, so a title is never saved as ''. Single-line values are trimmed. A field left as it
+ *   opened commits nothing, even when `value` has changed since (a sync): the newer one stays.
  * - Click, Enter or Space starts editing (all text selected). Enter commits; Escape reverts; leaving
  *   the field commits. `multiline`: a growing textarea where Enter commits and Shift+Enter breaks
  *   the line (⌘/Ctrl+Enter commits too).
@@ -28,6 +29,7 @@ export function InlineEdit({
   const fieldRef = useRef(null);
   const textRef = useRef(null);
   const finished = useRef(false);
+  const opened = useRef(''); // the text the field opened with
   const refocus = useRef(false);
 
   useLayoutEffect(() => {
@@ -45,7 +47,8 @@ export function InlineEdit({
   const start = () => {
     if (disabled) return;
     finished.current = false;
-    setDraft(value ?? '');
+    opened.current = value ?? '';
+    setDraft(opened.current);
     setEditing(true);
   };
   const finish = (save, { returnFocus = false } = {}) => {
@@ -53,7 +56,7 @@ export function InlineEdit({
     finished.current = true;
     refocus.current = returnFocus;
     const next = multiline ? draft.trimEnd() : draft.trim(); // not /\s+$/, which read a long run of white space again from each of its characters
-    if (save && next.trim() && next !== value) onCommit?.(next);
+    if (save && draft !== opened.current && next.trim() && next !== value) onCommit?.(next);
     setEditing(false);
   };
   useCommitOnUnmount(() => { if (editing) finish(true); }); // Back closed the issue over an open title

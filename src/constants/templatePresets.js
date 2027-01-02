@@ -8,7 +8,7 @@
 // its name and job title must read on its header (tests/pdf/93-template-presets.test.mjs), and its badge is
 // atsRating over its engine and settings — so a design cannot claim what its page does not print.
 
-import { ATS_PROFESSIONAL } from './atsProfessional.js';
+import { ATS_PROFESSIONAL, withPresetPrints } from './atsProfessional.js';
 import { offersTemplate, templateId, templateStyleDefaults } from './templates.js';
 import { withDesignNumbers } from './designNumbers.js';
 import { withFontChoices } from './designFonts.js';
@@ -166,9 +166,9 @@ export const presetSettings = (id) => (Object.hasOwn(TEMPLATE_PRESETS, id) ? { .
 // design saved with them unset brings them unset.
 const NOT_A_LOOK = ['customContactIcons', 'pageSize', 'templatePreset', 'myDesigns'];
 
-/** The look `settings` print: what a design saved from them brings (ownDesign). */
+/** The look `settings` print, what ATS Professional's id prints included: what a design saved from them brings (ownDesign). */
 export function designLook(settings) {
-  return Object.fromEntries(Object.entries(settings || {}).filter(isLook));
+  return Object.fromEntries(Object.entries(withPresetPrints(settings) || {}).filter(isLook));
 }
 
 /** A setting ([key, value]) that is part of a look (designLook). */

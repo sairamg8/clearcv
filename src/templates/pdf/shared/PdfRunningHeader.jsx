@@ -1,6 +1,6 @@
 import { Text } from './PdfText';
 import { breakHugeText } from './splitHugeBlock';
-import { ATS_PROFESSIONAL } from '@/constants/atsProfessional';
+import { withPresetPrints } from '@/constants/atsProfessional';
 import { pageMargins } from '@/constants/pageMargins';
 import { RUNNING_HEADER_PT, runningHeaderText, runningHeaderTop } from '@/constants/runningHeader';
 import { textShades } from './pdfColors';
@@ -19,8 +19,9 @@ import { textShades } from './pdfColors';
 export function PdfRunningHeader({ personal, settings, insetPt = 0, left, right }) {
   const { v, h } = pageMargins(settings);
   const top = runningHeaderTop(v, insetPt);
-  // An application copy and ATS Professional have none: a portal read the line into the job that crosses the page.
-  if (top == null || settings.plainText || settings.templatePreset === ATS_PROFESSIONAL) return null;
+  // An application copy, ATS Professional and a design saved from it have none: a portal read the line into the job
+  // that crosses the page.
+  if (top == null || settings.plainText || withPresetPrints(settings).runningHeader === false) return null;
   return (
     <Text
       fixed

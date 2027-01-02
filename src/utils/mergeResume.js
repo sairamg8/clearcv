@@ -36,10 +36,16 @@ function edit(base, s) {
   return { from, to: base.length - tail, text: s.slice(from, s.length - tail) };
 }
 
+/** A value that is picked, not typed: a colour, a day, an id or a choice ("high"). It is never merged by pieces. */
+const PICKED = /^(#[\da-fA-F]+|\d{4}(-\d\d){1,2}|[a-z]+(-[a-z\d]+)*|[a-z]+_[\w-]+)$/;
+/** The end of one text and the start of the next would read as one word. */
+const oneWord = (left, right) => /[\p{L}\p{M}\p{N}]$/u.test(left.slice(-2)) && /^[\p{L}\p{M}\p{N}]/u.test(right.slice(0, 2));
+
 /**
  * Both tabs changed a text: when the two changes touch different parts of it, both are kept (typing
  * at the start in one tab and at the end in the other). Two insertions at one point go in the order
- * of their writers; changes that overlap cannot both be kept, and the later writer's text stands.
+ * of their writers, unless they would run into one word nobody typed. That, and changes that overlap,
+ * cannot both be kept: the later writer's text stands.
  */
 function mergeText(base, mine, theirs, mineLater) {
   const a = edit(base, mine);
@@ -49,7 +55,10 @@ function mergeText(base, mine, theirs, mineLater) {
     || (b.from === b.to && a.from < b.from && b.from < a.to);
   if (clash) return mineLater ? mine : theirs;
   const [x, y] = (a.from - b.from || a.to - b.to || (mineLater ? 1 : -1)) > 0 ? [b, a] : [a, b];
-  return base.slice(0, x.from) + x.text + base.slice(x.to, y.from) + y.text + base.slice(y.to);
+  const head = base.slice(0, x.from) + x.text;
+  const rest = y.text + base.slice(y.to);
+  if (x.to === y.from && oneWord(head, rest)) return mineLater ? mine : theirs;
+  return head + base.slice(x.to, y.from) + rest;
 }
 
 const hasIds = (a) => a.every((x) => isObj(x) && typeof x.id === 'string') && new Set(a.map((x) => x.id)).size === a.length;
@@ -116,7 +125,8 @@ function merge3(base, mine, theirs, mineLater) {
     const was = Array.isArray(base) ? base : [];
     if (hasIds(was) && hasIds(mine) && hasIds(theirs)) return mergeEntries(was, mine, theirs, mineLater);
     if (unique(was) && unique(mine) && unique(theirs)) return mergeSet(was, mine, theirs, mineLater);
-  } else if (typeof base === 'string' && typeof mine === 'string' && typeof theirs === 'string' && !mine.startsWith('data:')) {
+  } else if (typeof base === 'string' && typeof mine === 'string' && typeof theirs === 'string' && !mine.startsWith('data:')
+    && ![base, mine, theirs].every((v) => PICKED.test(v))) {
     return mergeText(base, mine, theirs, mineLater);
   }
   return mineLater ? mine : theirs;

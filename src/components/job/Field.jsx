@@ -4,7 +4,7 @@ import { isImeKey } from '@/components/ui/compose';
 import { TextField, controlClass, cx, dropUnreadable } from '@/components/ui';
 import { jobDay } from '@/utils/normalizeJob';
 import { parseISODay } from '@/utils/uiFormat';
-import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
+import { useCommitBeforeForm, useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 
 // A field's name as the kit's Field and the job form draw theirs, 12 px semibold: it was in 10 px
 // bold capitals, which no other label had (R4-DVIS-09).
@@ -137,7 +137,7 @@ function useDayBox(value, onChange) {
     const whole = day === '' ? Boolean(e) && !part : isWholeDay(day);
     if (whole && day !== (value || '')) onChange(day);
   }
-  useCommitOnUnmount(leave);
+  useCommitBeforeForm(leave);
 
   return {
     value: draft ?? (value || ''),

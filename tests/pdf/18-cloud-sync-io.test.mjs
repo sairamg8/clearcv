@@ -107,7 +107,7 @@ describe('the write queue through the real batch', () => {
     assert.equal(cloud.commits.length, commitsBefore, 'nothing is sent before the pause');
     await p.timers.fire();
     assert.equal(cloud.commits.length, commitsBefore + 1);
-    assert.deepEqual(cloud.resumes('u'), { resume_a: cv('resume_a', 2, { name: 'Renamed' }) });
+    assert.deepEqual(cloud.resumes('u'), { resume_a: { ...cv('resume_a', 2, { name: 'Renamed' }), syncPast: [1] } }, 'as it is, and the version it replaced');
     assert.deepEqual(cloud.doc(listPath('u')).ids, ['resume_b']);
     assert.equal(p.seen.status, 'synced');
   });

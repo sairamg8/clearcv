@@ -3,10 +3,11 @@
 // second card of a template whose Layout is a page of its own (the Sidebar's single column, A9), the
 // app's designs (TEMPLATE_PRESETS) and the designs the user saved (B4). The panel's list, the gallery,
 // its filter chips and the new-résumé picker all read these.
-import { atsRating, headerTemplateId, templateDesc, TEMPLATE_PICKER, templateStyleDefaults } from '@/constants/templates';
+import { atsRating, headerTemplateId, templateDesc, TEMPLATE_PICKER } from '@/constants/templates';
 import { TEMPLATES } from '@/constants/templateTable';
-import { PRESET_IDS, TEMPLATE_PRESETS, withStyle } from '@/constants/templatePresets';
+import { PRESET_IDS, TEMPLATE_PRESETS } from '@/constants/templatePresets';
 import { FONTS } from '@/utils/fonts';
+import { withLook } from '@/utils/templateSwitch';
 
 /** The gallery's categories (B3), in chip order; a template names one in the table (none: Simple). */
 export const PICKER_CATEGORIES = [
@@ -44,16 +45,18 @@ function traits(engine, settings) {
 }
 
 /**
- * Every card, in the picker's order, for a résumé with `settings`, and `mine` — the designs the user
- * saved ([{ id, label, engine, settings }], savedDesigns):
+ * Every card, in the picker's order, for a résumé with `settings` on `template`, and `mine` — the designs the
+ * user saved ([{ id, label, engine, settings }], savedDesigns):
  *   testid              template-<id> (template-sidebar-single for a Layout's card), preset-<id>, design-<id>
  *   engine, preset      what picking it switches to (setTemplate(engine, preset)); `own` for a saved design
  *   variant             { key: value } the card sets besides (the Sidebar's Layout), or null
- *   look                the settings its page prints with, over the résumé's (its thumbnail's)
+ *   look                the settings its page prints with (its thumbnail's): the résumé's as picking the card
+ *                       leaves them, so what the template or design it is on brought is gone from them
  *   label, desc, category, accent, and traits(): ats, columns, colourHeader, serif
  */
-export function pickerCards(settings = {}, mine = []) {
+export function pickerCards(settings = {}, mine = [], template) {
   const cards = [];
+  const picked = (card) => withLook({ template, settings }, card).settings;
   for (const t of TEMPLATE_PICKER) {
     const row = TEMPLATES[t.id];
     const base = { engine: t.id, preset: '', own: false, category: row.category || 'simple', accent: settings.accentColor };
@@ -61,7 +64,7 @@ export function pickerCards(settings = {}, mine = []) {
     const layouts = row.variant ? [false, true] : [null];
     for (const on of layouts) {
       const variant = on === null ? null : { [row.variant.key]: on };
-      const look = { ...withStyle(settings, templateStyleDefaults(t.id)), ...variant };
+      const look = picked({ engine: t.id, variant });
       cards.push({
         ...base, variant, look,
         testid: on ? `template-${t.id}-single` : `template-${t.id}`,
@@ -73,7 +76,7 @@ export function pickerCards(settings = {}, mine = []) {
   }
   for (const id of PRESET_IDS) {
     const p = TEMPLATE_PRESETS[id];
-    const look = withStyle(settings, { ...templateStyleDefaults(p.engine), ...p.settings });
+    const look = picked({ engine: p.engine, preset: id });
     cards.push({
       testid: `preset-${id}`, engine: p.engine, preset: id, own: false, variant: null, look,
       label: p.label, desc: p.desc, category: p.category || TEMPLATES[p.engine].category || 'simple', accent: p.settings.accentColor,
@@ -81,7 +84,7 @@ export function pickerCards(settings = {}, mine = []) {
     });
   }
   for (const d of mine) {
-    const look = withStyle(settings, { ...templateStyleDefaults(d.engine), ...d.settings });
+    const look = picked({ engine: d.engine, preset: d.id, design: d });
     cards.push({
       testid: `design-${d.id}`, engine: d.engine, preset: d.id, own: true, design: d, variant: null, look,
       label: d.label, desc: `Your design · ${TEMPLATES[d.engine].label}`, category: 'mine', accent: d.settings.accentColor || settings.accentColor,

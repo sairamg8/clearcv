@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCommitOnUnmount } from './useCommitOnUnmount.js';
 
 /**
  * A rename box over `resume`'s name (a dashboard card, the editor's header). The draft is primed
@@ -36,6 +37,7 @@ export function useRename(resume, onRename) {
     const name = draft.trim();
     if (name && name !== openedOn && name !== resume.name) onRename(name);
   }
+  useCommitOnUnmount(commit); // the browser's Back takes an open box away with no blur
 
   function cancel() {
     setEditing(false);

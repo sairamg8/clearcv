@@ -1,6 +1,6 @@
 import { memo, useState, useId } from 'react';
 import { User, Mail, Phone, MapPin, Globe, Link, Code, FileText, Eye, EyeOff, ImagePlus, X, Sparkles } from 'lucide-react';
-import RichTextEditor from '@/components/RichTextEditor';
+import RichTextEditor, { PrintsCentred } from '@/components/RichTextEditor';
 import HeaderIconPickerModal from '@/components/HeaderIconPickerModal';
 import { HeaderCustomization } from '@/components/PersonalInfoEditorHeader';
 import { PhotoSection } from '@/components/PersonalInfoEditorPhoto';
@@ -8,7 +8,7 @@ import { ContactIcon } from '@/utils/contactIcons';
 import { isContactIconImage } from '@/utils/contactIconPaths';
 import { readImageFile } from '@/utils/imageUpload';
 import { usePrintableImage, UNPRINTABLE_ICON } from '@/hooks/usePrintableImage';
-import { anyDrawsContactIcons, drawsContactIcons, templateLabel as getTemplateLabel } from '@/constants/templates';
+import { anyDrawsContactIcons, drawsContactIcons, letterheadCentered, templateLabel as getTemplateLabel } from '@/constants/templates';
 import { CONTACT_FIELDS } from '@/utils/contacts';
 
 /** This editor's lucide icon and placeholder per contact field; the names come from CONTACT_FIELDS. */
@@ -239,7 +239,9 @@ function PersonalInfoEditor({ resume: shown, getResume, personal, updatePersonal
             {hidden.has('summary') ? <EyeOff size={12} /> : <Eye size={12} />}
           </button>
         </div>
-        <RichTextEditor ariaLabel="Professional summary" value={personal.summary || ''} onChange={v => updatePersonal('summary', v)} placeholder="Brief professional summary highlighting your experience, skills, and goals..." rows={4} />
+        <PrintsCentred.Provider value={letterheadCentered(s, template)}>
+          <RichTextEditor ariaLabel="Professional summary" value={personal.summary || ''} onChange={v => updatePersonal('summary', v)} placeholder="Brief professional summary highlighting your experience, skills, and goals..." rows={4} />
+        </PrintsCentred.Provider>
       </div>
 
       {/* Keyed by the field: another field's picker is a new one. */}

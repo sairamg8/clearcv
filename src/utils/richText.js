@@ -291,7 +291,7 @@ function alignOf(attrs) {
   const raw = styleOf(attrs)['text-align'] || (attrs.align || '').toLowerCase();
   const v = raw.replace('-webkit-', '').replace('-moz-', '');
   if (v === 'center' || v === 'right' || v === 'justify' || v === 'left') return v;
-  if (v === 'start') return 'left';
+  if (v === 'start') return null; // none of its own: Chrome puts it on every block it copies
   if (v === 'end') return 'right';
   return undefined;
 }
@@ -573,7 +573,8 @@ export function parseRichText(html) {
         enter({ ...ctx, fmt: formatOf(tag, attrs, ctx.fmt) }, false);
         continue;
       }
-      const align = alignOf(attrs) || (tag === 'center' ? 'center' : ctx.align);
+      const own = alignOf(attrs);
+      const align = own !== undefined ? own : (tag === 'center' ? 'center' : ctx.align);
       if (tag === 'ul' || tag === 'ol') {
         flush();
         const depth = ctx.depth + 1;
@@ -764,7 +765,7 @@ export function serializeRichBlocks(blocks, html, mapText) {
     }
     return cur ? `${line}</a>` : line;
   };
-  const alignAttr = (b) => (b.align && b.align !== 'left' ? ` style="text-align: ${b.align};"` : '');
+  const alignAttr = (b) => (b.align ? ` style="text-align: ${b.align};"` : '');
 
   for (const b of blocks) {
     const body = runsHtml(b.runs);
@@ -811,12 +812,45 @@ export function plainTextToHtml(text) {
   return esc(String(text || '').replace(/\r\n?/g, '\n')).replace(/\n/g, '<br>');
 }
 
+/** `html`'s texts in order, a <br> as ''; none when it holds a block, whose edge spaces a browser does not draw. */
+function inlineTexts(html) {
+  const texts = [];
+  const todo = [buildTree(html)];
+  while (todo.length) {
+    const node = todo.pop();
+    if (typeof node === 'string') texts.push(node);
+    else if (node.tag === 'br') texts.push('');
+    else if (BLOCK_TAGS.has(node.tag)) return [];
+    else for (let i = node.children.length - 1; i >= 0; i -= 1) todo.push(node.children[i]);
+  }
+  return texts;
+}
+
+/**
+ * ' ' when the first of `texts` starts with a space (`atStart`), or ends with one, else ''. White space with a
+ * line break in it is the clipboard's own layout (Windows puts one on either side of what was copied), no space.
+ */
+function edgeSpace(texts, atStart) {
+  for (const t of texts) {
+    const run = atStart ? t.slice(0, t.length - t.trimStart().length) : t.slice(t.trimEnd().length);
+    if (!/[\r\n]/.test(run)) return (atStart ? /^[ \t]/ : /[ \t]$/).test(run) ? ' ' : '';
+    if (run.length < t.length) return '';
+  }
+  return '';
+}
+
 /**
  * Sanitized HTML ready to insert at the caret: a single paragraph is unwrapped so pasting a
- * phrase into a line does not split the line.
+ * phrase into a line does not split the line. A phrase keeps the space at either edge, which the
+ * paragraph it was read as drops: " and mentored" pasted after "Led teams" glued the two words.
  */
 export function sanitizeForInsert(html) {
-  const clean = sanitizeRichText(html);
+  const blocks = parseRichText(html);
+  // A pasted "left" is how its own page lays text out, not a choice made here: it follows the section it lands in.
+  for (const b of blocks) if (b.align === 'left') b.align = null;
+  const clean = serializeRichBlocks(blocks, html);
   const single = /^<p>((?:(?!<\/?p[\s>]).)*)<\/p>$/s.exec(clean);
-  return single ? single[1] : clean;
+  if (!single) return clean;
+  const texts = inlineTexts(String(html));
+  return `${edgeSpace(texts, true)}${single[1]}${edgeSpace(texts.reverse(), false)}`;
 }

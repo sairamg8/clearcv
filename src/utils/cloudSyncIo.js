@@ -7,9 +7,17 @@
 // persistent cache, and a sync planned from that stale copy wrote it back over newer work (R8-4).
 // The deletion list is never read before it is written: ids are added in the batch itself
 // (arrayUnion), so no entry another device adds meanwhile is lost.
+import { PAST, versionsHeld } from '@/utils/cloudSyncLineage';
 
-/** `{ ...data, id }` with the document's own id: a flag stub holds no id field (R4-5). */
-const withId = (d) => ({ ...d.data(), id: d.id });
+/**
+ * `{ ...data, id }` with the document's own id: a flag stub holds no id field (R4-5). Without the versions
+ * it replaced: those are the sync's, and come apart as `past`, { id: versionsHeld } (cloudSyncLineage.js).
+ */
+const withId = (d) => {
+  const { [PAST]: _past, ...data } = d.data();
+  return { ...data, id: d.id };
+};
+const pastOf = (snaps) => Object.fromEntries(snaps.map((d) => [d.id, versionsHeld(d.data())]));
 
 /**
  * A résumé as the server takes it: what its JSON holds — as this browser saves it. A field holding
@@ -24,10 +32,10 @@ export function cloudIo(fs, db) {
   const deletionsDoc = (uid) => fs.doc(db, 'users', uid, 'meta', 'deletions');
 
   return {
-    /** The account as the first sync needs it: `{ docs, deleted }` — its résumés and its deletion list. */
+    /** The account as the first sync needs it: `{ docs, past, deleted }` — its résumés, the versions they replaced, its deletion list. */
     async readCloud(uid) {
       const [snap, list] = await Promise.all([fs.getDocsFromServer(resumesCol(uid)), fs.getDocFromServer(deletionsDoc(uid))]);
-      return { docs: snap.docs.map(withId), deleted: list.exists() ? (list.data().ids || []) : [] };
+      return { docs: snap.docs.map(withId), past: pastOf(snap.docs), deleted: list.exists() ? (list.data().ids || []) : [] };
     },
 
     /**
@@ -43,12 +51,13 @@ export function cloudIo(fs, db) {
     },
 
     /**
-     * The server's copies of these résumés now, those that exist: a flush checks what it sends
-     * against them (cloudSyncLineage.js, R2-004). The deletion list is not read (R8-4).
+     * The server's copies of these résumés now, those that exist, and the versions they replaced
+     * (`{ docs, past }`): a flush checks what it sends against them (cloudSyncLineage.js, R2-004).
+     * The deletion list is not read (R8-4).
      */
     async readDocs(uid, ids) {
-      const snaps = await Promise.all(ids.map((id) => fs.getDocFromServer(resumeDoc(uid, id))));
-      return snaps.filter((d) => d.exists()).map(withId);
+      const snaps = (await Promise.all(ids.map((id) => fs.getDocFromServer(resumeDoc(uid, id))))).filter((d) => d.exists());
+      return { docs: snaps.map(withId), past: pastOf(snaps) };
     },
 
     /**
@@ -62,16 +71,17 @@ export function cloudIo(fs, db) {
     },
 
     /**
-     * One batch: whole résumés written (`sets`), originals flagged (the rest of the document
+     * One batch: whole résumés written (`sets`), each with the versions it replaces (`past`, { id:
+     * versions }: none of a new one), originals flagged (the rest of the document
      * kept; `marks` marked an original too — one marked here and deleted before the mark was
      * sent), the rest removed, and their ids added to the deletion list (`listAdd`). An id on it
      * was deleted for good; it comes off (`listRemove`) only with a copy written in the same batch
      * that was edited where the deletion was never seen (cloudSyncPlan.js, R2-029). Resolves when
      * the server has it.
      */
-    commit(uid, { sets, flags, marks = [], hardDeletes, listAdd = [], listRemove = [] }) {
+    commit(uid, { sets, past = {}, flags, marks = [], hardDeletes, listAdd = [], listRemove = [] }) {
       const batch = fs.writeBatch(db);
-      sets.forEach((r) => batch.set(resumeDoc(uid, r.id), asStored(r)));
+      sets.forEach((r) => batch.set(resumeDoc(uid, r.id), { ...asStored(r), ...(past[r.id] ? { [PAST]: past[r.id] } : {}) }));
       flags.forEach((id) => batch.set(resumeDoc(uid, id), marks.includes(id) ? { deleted: true, keep: true } : { deleted: true }, { merge: true }));
       hardDeletes.forEach((id) => batch.delete(resumeDoc(uid, id)));
       if (listAdd.length) batch.set(deletionsDoc(uid), { ids: fs.arrayUnion(...listAdd) }, { merge: true });

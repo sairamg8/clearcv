@@ -92,7 +92,8 @@ export const wordRoom = (...parts) => Math.max(0, ...parts.map(([text, style, ta
  * it, at its right end, when both do not fit; when they do, the row prints as it always has.
  *
  * With Design → Dates → Place "beside" (DatesBeside) the field follows the text after a "|", BESIDE_PT from each:
- * closer than two of the narrowest letters, so pdfminer reads one line. Both wrap as wholes.
+ * closer than two of the narrowest letters, so pdfminer reads one line. Both wrap as wholes. With no text before it
+ * (`left` null) the field prints alone, no "|".
  */
 const BESIDE_PT = 2.5;
 export function EndRow({ left, leftMin = 0, children }) {
@@ -309,12 +310,12 @@ export function ItemHeader({ primary: first, sub: second, loc, dateStr, settings
   if (titleStyle === 'sidebyside') {
     return (
       <View {...keep}>
-        <EndRow leftMin={Math.max(primaryMin, subMin)} left={(
+        <EndRow leftMin={Math.max(primaryMin, subMin)} left={primary ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 6 }}>
             <Text style={{ fontSize: entrySize, fontWeight: 'bold', color: textColor }}>{primary}</Text>
             {sub ? <Text style={subStyle}>{sub}</Text> : null}
           </View>
-        )}>
+        ) : null}>
           {dateField}
         </EndRow>
         {locUnder}
@@ -333,7 +334,7 @@ export function ItemHeader({ primary: first, sub: second, loc, dateStr, settings
 
   return (
     <View {...keep}>
-      <EndRow left={primaryText} leftMin={primaryMin}>{dateField}</EndRow>
+      <EndRow left={primary ? primaryText : null} leftMin={primaryMin}>{dateField}</EndRow>
       {sub || loc ? (
         <EndRow left={sub ? <Text style={subStyle}>{sub}</Text> : null} leftMin={subMin}>{endField(loc, { ...locStyle, lineHeight: onSub }, gap)}</EndRow>
       ) : null}

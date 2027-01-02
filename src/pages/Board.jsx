@@ -4,6 +4,7 @@ import { ChevronDown, Info, MoreHorizontal, Plus } from 'lucide-react';
 import { DndContext, DragOverlay, MeasuringStrategy, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useBoardStore } from '@/hooks/useBoardStore';
 import { useToday } from '@/hooks/useToday';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 import { usePhoneStickyTop } from '@/hooks/usePhoneStickyTop';
 import { Button, EmptyState, IconButton, Menu, cx, isImeKey, useConfirmOptional, useToast } from '@/components/ui';
 import { useWorkspace } from '@/components/shell';
@@ -30,6 +31,7 @@ const TOUCH_DRAG = { activationConstraint: { delay: 200, tolerance: 8 } };
 /** "+" at the end of the columns: a new column, named at once. */
 function AddColumn({ onAdd }) {
   const [text, setText] = useState(null);
+  useCommitOnUnmount(() => { if (text?.trim()) onAdd(text.trim()); }); // the browser's Back takes the field away with no blur
   if (text === null) {
     return <IconButton icon={Plus} label="Add column" variant="subtle" onClick={() => setText('')} className="mt-1 shrink-0 self-start" />;
   }

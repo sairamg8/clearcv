@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
+import { useCommitOnUnmount } from './useCommitOnUnmount.js';
 import { isImeKey } from '../components/ui/compose.js';
 
 /**
  * The typed box in the middle of a stepper (Header spacing's GapStepper, Design's SizeRow and
  * NumberRow): while it has focus it shows `editText` for typing, and what was typed is committed
- * ONCE — on Enter or on leaving the box — and only when it differs from `editText` (R2-032).
+ * ONCE — on Enter, on leaving the box or as the page goes — and only when it differs from `editText` (R2-032).
  *
  * Clicking into a box and out again used to commit the box's own rounded text: a template's 13.33 px
  * gap was stored as 13 (and read as set), Contact Icons with nothing stored became a stored 11. And
@@ -25,6 +26,7 @@ export function useTypedNumber({ shown, editText = shown, commit, select = false
   const write = (text) => {
     if (String(text).trim() !== String(editText)) commit(String(text));
   };
+  useCommitOnUnmount(() => { if (draft !== null) write(draft); }); // the browser's Back takes the box away with no blur
 
   return {
     drop: () => setDraft(null),

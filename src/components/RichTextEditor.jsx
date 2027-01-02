@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId } from 'react';
+import { createContext, useContext, useState, useRef, useEffect, useId } from 'react';
 import {
   Bold, Italic, Underline, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight, AlignJustify, Link, Sparkles,
@@ -22,6 +22,9 @@ export function cutPaste(text) {
   return t.slice(0, high >= 0xd800 && high <= 0xdbff ? MAX_PASTE_CHARS - 1 : MAX_PASTE_CHARS);
 }
 
+/** Whether the text of the editors inside prints centred: a section's Alignment, a centred header's summary. */
+export const PrintsCentred = createContext(false);
+
 /**
  * `label` draws a label above the editor; without one, the editor is named by the FieldRow it
  * sits in, or by `ariaLabel` (for an editor under its own heading).
@@ -29,6 +32,7 @@ export function cutPaste(text) {
 export default function RichTextEditor({ label, ariaLabel, value, onChange, placeholder, rows = 3 }) {
   const ref = useRef(null);
   const ids = useFieldIds(label);
+  const centred = useContext(PrintsCentred);
   const isComposing = useRef(false);
   const [optimizerOpen, setOptimizerOpen] = useState(false);
   const [pasteCut, setPasteCut] = useState(false); // the last paste was cut: to MAX_PASTE_CHARS ('chars') or to MAX_FIELD_BLOCKS ('blocks')
@@ -55,6 +59,8 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
   // An outside value that came while the box had unsaved typing in it (an IME word being composed):
   // taken in when the box loses focus.
   const pending = useRef(false);
+  // The no-break spaces that only keep an empty line open in the value shown (lineKeepers).
+  const keepers = useRef(new Set());
 
   // Show `value`, sanitized first: it may come from an imported file, and innerHTML runs
   // <img onerror> and friends.
@@ -64,6 +70,7 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
     emitted.current = []; // what it shows now is no longer its own
     const clean = sanitizeRichText(next || '');
     if (el.innerHTML !== clean) el.innerHTML = clean;
+    keepers.current = clean.includes('\u00a0') ? lineKeepers(el) : new Set();
     synced.current = el.innerHTML;
     // A value stored with a picture's data in it (before R4-ED-02, a pasted screenshot's megabytes
     // of base64) is stored again without it, so it stops filling the browser's storage and the cloud
@@ -145,9 +152,33 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
     onChange(html);
   }
 
+  // Before anything is typed or pasted in an empty line of the value shown, the no-break space that keeps it open
+  // gives way to the <br> the browser writes in an empty line itself: the text stood after that space, and printed
+  // one space out of line. The line reads the same either way, so nothing is saved.
+  function clearEmptyLine() {
+    const el = ref.current;
+    const sel = window.getSelection?.();
+    const at = keepers.current.size && sel?.rangeCount ? sel.getRangeAt(0) : null;
+    if (!at?.collapsed) return;
+    const { startContainer: host, startOffset } = at;
+    const node = host.nodeType === 3 ? host : host.childNodes[startOffset] ?? host.lastChild;
+    if (!keepers.current.delete(node) || node.nodeValue !== '\u00a0' || !el.contains(node)) return;
+    const saved = el.innerHTML === synced.current;
+    const line = node.parentNode;
+    const i = [...line.childNodes].indexOf(node);
+    if (line.childNodes[i + 1]?.nodeName !== 'BR') line.insertBefore(document.createElement('br'), node);
+    line.removeChild(node);
+    sel.collapse(line, i);
+    if (saved) synced.current = el.innerHTML;
+  }
+
   function exec(cmd, val = null) {
     ref.current?.focus();
+    clearEmptyLine();
     const caret = /List$/.test(cmd) ? textCaret(ref.current) : null;
+    // Chrome and Safari write "left" only on a line that stands elsewhere, and the box draws every line at the
+    // left: in text that prints centred "Align left" wrote nothing. Moved right first, the line gets its "left".
+    if (centred && cmd === 'justifyLeft') document.execCommand('justifyRight', false, null);
     document.execCommand(cmd, false, val);
     caret?.();
     emit();
@@ -179,6 +210,7 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
       if (capped.cut) { clean = capped.html; cut = 'blocks'; }
     }
     setPasteCut(cut);
+    clearEmptyLine();
     document.execCommand('insertHTML', false, clean);
     emit();
     return true;
@@ -384,6 +416,7 @@ export default function RichTextEditor({ label, ariaLabel, value, onChange, plac
           aria-labelledby={ariaLabel ? undefined : ids.labelId}
           contentEditable
           suppressContentEditableWarning
+          onKeyDown={clearEmptyLine}
           onInput={onInput}
           onBlur={onBlur}
           onPaste={onPaste}
@@ -734,6 +767,20 @@ function dropPlaceholders(item, kept) {
       }
     }
   }
+}
+
+/**
+ * The text nodes under `node` that only keep an empty line open: a no-break space with nothing beside it on its
+ * line, as the sanitizer writes an empty bullet, or an empty line between two <br>s.
+ */
+function lineKeepers(node, out = new Set()) {
+  const children = [...node.childNodes];
+  children.forEach((child, i) => {
+    if (child.nodeType === 1) lineKeepers(child, out);
+    else if (child.nodeValue === '\u00a0' && BLOCKS.has(node.nodeName)
+      && [children[i - 1], children[i + 1]].every((n) => !n || isBreak(n))) out.add(child);
+  });
+  return out;
 }
 
 /** A line break: a <br>, or a block element, which starts a line of its own. */

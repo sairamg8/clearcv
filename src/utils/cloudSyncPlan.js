@@ -41,12 +41,15 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  *   cloudDeleted  the account's deletion list
  *   demoAccount   the account is a demo account (its deleted originals are flagged)
  *   lineage       the copies this browser has seen (cloudSyncLineage.createLineage), or null
+ *   past          the versions each of the cloud's copies replaced ({ id: versionsHeld }, cloudSyncLineage.js)
  * Returns
  *   merged       the list to load: newer copy wins, deletions left out — but by `lineage` (R2-004):
- *                a copy here that the cloud had takes the cloud's other one, and a résumé changed
- *                on both sides keeps this copy and gets the cloud's as "<name> (conflict copy)" —
- *                the newer copy used to win, and the other side's edit was gone everywhere
- *   sets         the merged résumés the account lacks or holds an older copy of → write them.
+ *                a copy here that the cloud had takes the cloud's other one, one changed only here
+ *                stays, and a résumé changed on both sides keeps this copy and gets the cloud's as
+ *                "<name> (conflict copy)" — the newer copy used to win, and the other side's edit
+ *                was gone everywhere
+ *   sets         the merged résumés the account lacks or holds an older copy of (by `lineage`,
+ *                else by time) → write them.
  *                Only those: writing back a copy just read put it over an edit another device
  *                made before the batch arrived (R8-4) — and an edited sample an older build
  *                flagged, written back without its flag (below)
@@ -63,11 +66,12 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  *                taken off the list (R2-029, below)
  *   handled      the ids of the deletions dealt with — the store forgets this account's entries
  *                of them (afterSync); another account's are left out of the merge and kept
- * A deletion is sent only when the cloud's copy is not newer than the version deleted: one made
- * offline or signed out must never remove an edit made later on another device — that edit
- * wins, and the résumé comes back here (R8-0) — nor a restore made since (`restoredAt` after the
- * entry's `at`: a restored original keeps its version, V2W1a-4). An entry with no version is
- * left out of this merge only, never sent, as before 53d6a3b. A flagged résumé is read the same
+ * A deletion is sent only when the cloud's copy is not newer than the version deleted, nor one
+ * made on another device (by `lineage`: its clock may be behind): one made offline or signed out
+ * must never remove an edit made later on another device — that edit wins, and the résumé comes
+ * back here (R8-0) — nor a restore made since (`restoredAt` after the entry's `at`:
+ * a restored original keeps its version, V2W1a-4). An entry with no version is left out of this
+ * merge only, never sent, as before 53d6a3b. A flagged résumé is read the same
  * way: the flag deletes the version it carries, so a copy here edited since (restored, then
  * edited offline) brings it back — written whole, flag and all — instead of being dropped.
  * Before 53d6a3b no deletion was sent at all: the cloud kept the résumés, the store forgot the
@@ -84,9 +88,15 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  * edited is removed and listed, as if deleted for good; an edited one is a résumé again — its flag
  * dropped, it is merged and written back like any, and a deletion made here still applies to it.
  */
-export function planInitialSync({ local = [], deletions = [], cloud = [], cloudDeleted = [], demoAccount = false, uid = null, lineage = null }) {
+export function planInitialSync({ local = [], deletions = [], cloud = [], cloudDeleted = [], demoAccount = false, uid = null, lineage = null, past = {} }) {
   const localById = new Map(local.filter(hasId).map((r) => [r.id, r]));
-  const editedSince = (doc) => (localById.get(doc.id)?.updatedAt ?? 0) > (doc.updatedAt ?? 0);
+  // Newer than the flagged copy, or a version the cloud never had of one it is known to have had: the
+  // time alone took an edit stamped by a slow clock for an older copy, and dropped it with the résumé.
+  const editedSince = (doc) => {
+    const mine = localById.get(doc.id)?.updatedAt;
+    return (mine ?? 0) > (doc.updatedAt ?? 0)
+      || Boolean(Number.isFinite(mine) && mine !== doc.updatedAt && lineage?.knows(doc.id) && !lineage.isSynced(doc.id, mine));
+  };
   const oldSamples = demoAccount ? cloud.filter((r) => hasId(r) && r.deleted && isSampleId(r.id) && !isOriginal(r) && !editedSince(r)) : [];
   const purged = oldSamples.filter(isUntouchedSample).map((r) => r.id);
   const revived = new Set(oldSamples.filter((r) => !isUntouchedSample(r)).map((r) => r.id));
@@ -117,8 +127,10 @@ export function planInitialSync({ local = [], deletions = [], cloud = [], cloudD
     handled.push(id);
     const doc = byId.get(id);
     const live = Boolean(doc) && !doc.deleted && !cloudDeletedSet.has(id);
-    // Edited or restored elsewhere since: that copy wins, and comes back here.
-    if (live && version !== null && ((doc.updatedAt ?? 0) > version || (doc.restoredAt ?? 0) > at)) continue;
+    // Edited or restored elsewhere since: that copy wins, and comes back here. An edit stamped by a
+    // clock behind reads as older than the version deleted; the copies known here tell it apart.
+    if (live && version !== null && ((doc.updatedAt ?? 0) > version || (doc.restoredAt ?? 0) > at
+      || (doc.updatedAt !== version && lineage?.elsewhere(id, doc.updatedAt)))) continue;
     excluded.add(id);
     if (!live || version === null || unsent.includes(id)) continue;
     unsent.push(id);
@@ -135,10 +147,10 @@ export function planInitialSync({ local = [], deletions = [], cloud = [], cloudD
   ])];
 
   const live = docs.filter((r) => !r.deleted && !excluded.has(r.id));
-  const { pulled, forked, copies } = lineage ? sortOut(local.filter(hasId), live, lineage) : { pulled: new Set(), forked: new Set(), copies: [] };
-  const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !forked.has(r.id)), excluded);
+  const { pulled, ours, copies } = lineage ? sortOut(local.filter(hasId), live, lineage, past) : { pulled: new Set(), ours: new Set(), copies: [] };
+  const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !r.deleted && !ours.has(r.id)), excluded);
   // `!(>=)`: a copy with no time of its own, on either side, is written.
-  const sets = merged.filter((r) => { const c = byId.get(r.id); return !c || c.deleted || revived.has(r.id) || forked.has(r.id) || !(c.updatedAt >= r.updatedAt); });
+  const sets = merged.filter((r) => { const c = byId.get(r.id); return !c || c.deleted || revived.has(r.id) || ours.has(r.id) || !(c.updatedAt >= r.updatedAt); });
   return { merged, sets, flags, marks, hardDeletes, listAdd: hardDeletes, listRemove: listRemove.filter((id) => merged.some((r) => r.id === id)), handled };
 }
 

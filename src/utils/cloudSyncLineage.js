@@ -9,6 +9,7 @@
 //     this browser's copy under its id (the editor open on it is not changed under the user), and
 //     the other device's as a new résumé, "<name> (conflict copy)";
 //   - a copy here unchanged since then takes the cloud's newer one;
+//   - one changed only here is sent, whatever the clocks say;
 //   - a deletion made from a copy older than the cloud's is not sent: the newer copy comes back,
 //     as a deletion made offline already did at a first sync (R8-0).
 // With no version of a résumé known — a list from before this build, a résumé new here — the
@@ -28,10 +29,10 @@ const add = (map, id, version) => {
  *   reset()           another account, or none: forget everything
  *   base(versions)    { id: version } the store kept — the cloud's copies this browser last knew
  *                     (cloudVersions: afterSync, noteCloudVersions), of the account the list is synced with
- *   synced(list)      these copies are the cloud's now — read by a first sync, or sent
+ *   synced(list)      these copies are the cloud's now — read from it, or sent and got through
  *   held(list)        these copies were in this page's store (its own edits, another tab's save)
- *   isSynced(id, v)   the cloud held, or was sent, version v of `id`
- *   knows(id)         some version of `id` the cloud held, or was sent, is known here
+ *   isSynced(id, v)   the cloud is known to have held version v of `id`
+ *   knows(id)         some version of `id` the cloud held is known here
  *   elsewhere(id, v)  version v of `id` was made on another device: a version the cloud held is
  *                     known here, and this one was never seen here
  */
@@ -53,6 +54,27 @@ export function createLineage() {
 }
 
 /**
+ * The one field the sync adds to a résumé's document: the versions it replaced in the cloud, oldest first. An
+ * upload can get there while its answer never reaches this browser (the page closed within that second). Its own
+ * copy then read as one the cloud never had, and the edit another device made on top of it as a conflict: the
+ * older text came back under the résumé's name, the newer beside it as a conflict copy. Read off every document
+ * before it reaches the list (cloudSyncIo.js): the store holds a résumé as it always did.
+ */
+export const PAST = 'syncPast';
+/** How many are kept: each pause in typing is an upload, so a long edit on the other device fits. */
+const PAST_KEPT = 200;
+
+/** The versions the cloud is known to have held of the résumé in this document: those it replaced, and its own. */
+export const versionsHeld = (data) => [...(Array.isArray(data[PAST]) ? data[PAST] : []), data.updatedAt].filter(Number.isFinite).slice(-PAST_KEPT);
+
+/**
+ * `past` ({ id: versionsHeld } of the documents just read) as the documents written over them name it: only for a
+ * résumé known here. What a version named there held was then seen here, or goes on as a conflict copy. One written
+ * over a copy this browser knew nothing of (the newer of the two won, whole) starts anew: it is no proof of that one.
+ */
+export const pastKnown = (past, lineage) => Object.fromEntries(Object.entries(past).filter(([id]) => lineage.knows(id)));
+
+/**
  * The id of the conflict copy of `doc`, the same wherever the fork is found: from the résumé's id
  * and the other device's version. Two tabs of one browser (or two devices) that read the cloud
  * before either wrote both find the same fork; each used to make its copy under a new random id,
@@ -69,27 +91,51 @@ export function conflictCopy(doc, id = conflictId(doc)) {
 
 /**
  * A first sync's résumés here (`local`) against the account's live copies (`docs`: not deleted,
- * not left out of the merge), by what `lineage` knows. Returns { pulled, forked, copies }:
+ * not left out of the merge), by what `lineage` knows and the versions these copies replaced (`past`:
+ * { id: versionsHeld }). Returns { pulled, ours, copies }:
  *   pulled  ids whose copy here is one the cloud had: the cloud's newer copy is loaded, whatever
  *           the clocks say
- *   forked  ids changed on both sides: the copy here is kept and written
- *   copies  the cloud's copies of the forked ones, as new résumés (conflictCopy)
+ *   ours    ids changed here since the cloud had them: the copy here is kept and written, whatever
+ *           the clocks say
+ *   copies  the cloud's copies of those changed there too, as new résumés (conflictCopy)
  */
-export function sortOut(local, docs, lineage, copyId = conflictId) {
+export function sortOut(local, docs, lineage, past = {}, copyId = conflictId) {
   const here = new Map(local.filter(Boolean).map((r) => [r.id, r]));
   const pulled = new Set();
-  const forked = new Set();
+  const ours = new Set();
   const copies = [];
   for (const doc of docs) {
     const mine = here.get(doc.id);
-    if (!mine || mine.updatedAt === doc.updatedAt || !lineage.elsewhere(doc.id, doc.updatedAt)) continue;
-    if (lineage.isSynced(doc.id, mine.updatedAt)) pulled.add(doc.id);
-    else {
-      forked.add(doc.id);
+    if (!mine || mine.updatedAt === doc.updatedAt || !lineage.knows(doc.id)) continue;
+    const theirs = lineage.elsewhere(doc.id, doc.updatedAt);
+    // Sent from here with no answer, and then replaced: the cloud's copy was made on top of this one.
+    const replaced = theirs && Boolean(past[doc.id]?.includes(mine.updatedAt));
+    if (replaced || lineage.isSynced(doc.id, mine.updatedAt)) {
+      if (theirs) pulled.add(doc.id);
+    } else if (theirs) {
+      ours.add(doc.id);
       copies.push(conflictCopy(doc, copyId(doc)));
+    } else if (Number.isFinite(mine.updatedAt)) {
+      // The cloud still has a copy known here, and the one here is an edit it never had. The times
+      // used to decide: an edit stamped by a slow clock was replaced by the copy it was made from.
+      ours.add(doc.id);
     }
   }
-  return { pulled, forked, copies };
+  return { pulled, ours, copies };
+}
+
+/**
+ * The cloud's copies (`docs`) a first sync was to load (its `merged` list has them) that the store never
+ * took, as { id: version }: their résumés were typed in, deleted or put back here (`current`) since the plan
+ * read the list (`snapshot`), and afterSync leaves those as they are. Nobody here has seen such a copy, so
+ * the version is the one the change was made from: the cloud's as the store last knew it (`versions`), else
+ * the snapshot's, else 0, no copy's. The change's own flush then finds the cloud's copy to be another device's.
+ */
+export function neverTaken({ docs, snapshot, merged, current, versions }) {
+  const [was, planned, now] = [snapshot, merged, current].map((list) => new Map(list.map((r) => [r.id, r.updatedAt])));
+  return Object.fromEntries(docs
+    .filter(({ id, updatedAt: v }) => planned.get(id) === v && was.get(id) !== now.get(id) && was.get(id) !== v && now.get(id) !== v)
+    .map(({ id }) => [id, versions?.[id] ?? was.get(id) ?? 0]));
 }
 
 /**

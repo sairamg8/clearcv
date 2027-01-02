@@ -49,7 +49,7 @@ export function dueBucket(due, today) {
 }
 
 /** Text as a search compares it, as the Job Tracker's (jobQuery): lower case, accents aside ('Zürich' finds 'zurich'). */
-const foldText = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const foldText = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const anyOf = (list) => Array.isArray(list) && list.length > 0;
 

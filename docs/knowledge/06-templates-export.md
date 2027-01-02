@@ -41,7 +41,10 @@ A design the user saved lives in `settings.myDesigns` and is read through `ownDe
 settings to a look (`designLook`: plain values, none of NOT_A_LOOK such as the paper) and checks them as
 normalizeResume checks a résumé's (numbers in range, colours as '#rrggbb', Name Font and
 Heading Font as text), so a saved design from an imported .json cannot put unchecked values on the
-résumé it is picked for.
+résumé it is picked for. ATS Professional's id prints two things itself, dates beside the title and no
+"Name · Page 2" line in the PDF: `withPresetPrints` (`src/constants/atsProfessional.js`) writes them out as
+`datePlacement` and `runningHeader: false` wherever the look is kept without the id. A section added or reset takes
+ATS Professional's layout on a design saved from it too: `sectionPreset` there knows it by `runningHeader: false`.
 
 ### The Sidebar's column layout (R2-147-col)
 

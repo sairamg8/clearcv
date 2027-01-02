@@ -1,21 +1,33 @@
 // Habits of résumés made elsewhere, turned into the lines the text import (importText.js) reads: columns set apart
 // with blanks, a "Name:" label, an employment type on a line of its own, "B.Tech from … with 78% in 2023". Plain text
 // in, plain text out, so each rule stands alone; a line no rule fits is handed back as it is.
-import { readDateRange } from './importText.js';
+import { BULLET, DEGREE, dated, freelanceFor, headingType, jobFields, readDateRange } from './importText.js';
 
-const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
+export const LIST_MARK = /^\s*(?:[•◦▪●○■*+\-–—]|\(?\d{1,2}[.)])\s+/;
+
+/** What parts two fields or two dates, blanks around it: "|", "·", "–", "to". No field of its own. */
+const MARK = /(\S) +([|•·◆⋅∙▪/~\u2010-\u2015\u2212-]|to|until|through) +(?=\S)/gi;
+const GAP = /([^\s:]) {3,}(?=\S)/g;
+/** "W O R K   E X P E R I E N C E": one letter at a time, the wide gaps between its words. */
+const LETTER_SPACED = /^\s*\p{L}(?: +\p{L}){3,}\s*$/u;
 
 /**
  * A line whose columns are set apart with blanks — "Charge Nurse, ICU          June 2019 – Present", "03/2020 – present
  * Product Manager, Zeta" — with a tab at each, as a PDF's or Word's columns come. The blanks were taken for one, and the
- * date was no longer the line's own. Not in a list item, nor after a label's colon, nor in justified text (many such gaps).
+ * date was no longer the line's own. Not in a list item, nor after a label's colon, nor in justified text (many such gaps),
+ * nor in a heading typed wide ("WORK   EXPERIENCE").
+ * Labels lined up before their colon ("Email         : a@b.co", or a tab there) keep their values.
  */
-export function blankColumns(text) {
+export function blankColumns(typed) {
+  const text = typed.replace(/(\S)(?:\t| [ \t])[ \t]*:[ \t]*/g, '$1 : ');
   if (!/\S {2}/.test(text) || LIST_MARK.test(text)) return text;
-  const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(text);
-  const line = led && readDateRange(led[1]) ? `${led[1]}\t${text.slice(led[0].length)}` : text;
-  const gaps = line.match(/[^\s:] {3,}(?=\S)/g) || [];
-  return gaps.length && gaps.length <= 3 ? line.replace(/([^\s:]) {3,}(?=\S)/g, '$1\t') : line;
+  if (LETTER_SPACED.test(text) || (!/\d/.test(text) && headingType(text))) return text;
+  const joined = text.replace(MARK, '$1 $2 ');
+  const led = /^(\s*\S.{2,40}?) {2,}(?=\S)/.exec(joined);
+  const dated = Boolean(led && readDateRange(led[1]));
+  const line = dated ? `${led[1]}\t${joined.slice(led[0].length)}` : joined;
+  const gaps = (text.match(GAP) || []).length - (dated ? 1 : 0); // those around a mark too: justified text has dashes
+  return gaps <= 3 ? line.replace(GAP, '$1\t') : line;
 }
 
 const NAME_LABEL = /^(?:full\s+)?name\s*[:\t]\s*(?=\S)/i;
@@ -43,28 +55,58 @@ export function nameUnderColumn(lines, heading, headline) {
 export const REFERENCES_REMARK = /^references?\s+(?:(?:are|will\s+be)\s+)?(?:available|provided|furnished)\b.{0,30}\brequest\.?$/i;
 
 const EMPLOYMENT = '(?:full|part)[- ]time|contract|internship|freelance|self-employed|permanent|temporary|seasonal|apprenticeship';
-const PLACE_LINE = /^(?:remote|hybrid|\p{Lu}[\p{L} .'’-]{1,30}(?:,\s*\p{Lu}[\p{L} .'’-]{1,30}){1,2})$/iu;
 const EMPLOYMENT_LINE = new RegExp(`^(?:${EMPLOYMENT})$`, 'i');
-const EMPLOYMENT_END = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})$`, 'i');
+const EMPLOYMENT_PIECE = new RegExp(`\\s+[·•|]\\s+(${EMPLOYMENT})(?=\\s+[·•|]\\s|\\t|$)`, 'i');
+/** What can be all a job says of its employer ("Self-employed") or of its title ("Internship"). */
+const EMPLOYMENT_FIELD = /^(?:internship|apprenticeship|self-employed)$/i;
+/** "Reporting Manager: Pat Example": whom the job reported to, no title of its own. */
+export const REPORTED_TO = /^(?:(?:reporting|line|direct|immediate)\s+(?:manager|supervisor|officer|head|lead|director)|supervisor)(?:['’]s)?(?:\s+name)?\s*:\s*\S/i;
 
 /**
- * A job's lines with its employment type ("Full-time", LinkedIn's) under its dated line, where it is text: over it, or
- * after the employer ("Bluebird · Full-time"), it was read as the employer.
+ * A job's lines with its employment type ("Full-time", LinkedIn's) taken out and kept on its dated line (`types`), whose
+ * entry's text it leads: on a line of its own, or after the employer ("Bluebird · Full-time"), it was read as the employer.
+ * With no dated line near it, it stays where it is, and so does a "Self-employed" or an "Internship" that is the job's
+ * only employer or title, or a "Freelance" that is its only employer. A "Reporting Manager: …" right over the job's dates
+ * goes the same way: it was read as the title.
  */
 export function employmentTypes(lines) {
-  const out = [];
-  let held = null;
-  const dated = (l) => l.text.split('\t').some((p) => readDateRange(p.trim()));
-  for (const [i, l] of lines.entries()) {
-    if (EMPLOYMENT_LINE.test(l.text)) { if (out.length && dated(out.at(-1))) out.push(l); else held = { ...l, gap: false }; continue; }
-    const end = EMPLOYMENT_END.exec(l.text);
-    if (end) held = { text: end[1], depth: 0, gap: false };
-    out.push(end ? { ...l, text: l.text.slice(0, end.index) } : l);
-    // The job's place, on the line under its dates, stays right under them.
-    if (held && !end && (dated(l) ? !PLACE_LINE.test(lines[i + 1]?.text ?? '') : dated(lines[i - 1] ?? { text: '' }))) { out.push(held); held = null; }
-  }
-  if (held) out.push(held);
-  return out;
+  // The nearest dated line over or under line `i`, not past a list, nor past a blank line but where `gaps` says so. Four
+  // lines are as far as a job's header goes. -1 for none.
+  const nearest = (i, step, gaps = false) => {
+    for (let k = i + step; lines[k] && Math.abs(k - i) <= 4; k += step) {
+      if (BULLET.test(lines[k].text) || (!gaps && lines[Math.max(k, k - step)].gap)) return -1;
+      if (dated(lines[k])) return k;
+    }
+    return -1;
+  };
+  // Whether `type` is the only employer or title of the job whose header runs from line `from` to `to`, or starts some lines over it.
+  const onlyField = (type, from, to) => {
+    let at = from;
+    while (at > 0 && from - at < 4 && !lines[at].gap && !BULLET.test(lines[at - 1].text) && !dated(lines[at - 1])) at -= 1;
+    const others = lines.slice(at, to + 1).flatMap((l) => jobFields(l.text)).filter((p) => !EMPLOYMENT_LINE.test(p) && !REPORTED_TO.test(p));
+    return others.length < 2 && (EMPLOYMENT_FIELD.test(type) || freelanceFor(type, others[0]));
+  };
+  const overDates = (i) => Boolean(lines[i + 1] && !lines[i + 1].gap && readDateRange(lines[i + 1].text.split(/\t|\s[|·•]\s/)[0]));
+  const rest = lines.map((l) => l.text); // each line without its type, null for one that was its type alone
+  const types = lines.map(() => []);
+  lines.forEach((l, i) => {
+    const alone = !l.hint && (EMPLOYMENT_LINE.test(l.text) || (REPORTED_TO.test(l.text) && !dated(l) && overDates(i)));
+    const piece = alone || BULLET.test(l.text) ? null : EMPLOYMENT_PIECE.exec(l.text);
+    if (!alone && !piece) return;
+    const under = alone && i > 0 && !BULLET.test(lines[i - 1].text) && dated(lines[i - 1]);
+    const at = piece && dated(l) ? i : under ? i - 1 : [nearest(i, 1), nearest(i, -1), nearest(i, 1, true)].find((k) => k >= 0);
+    if (at === undefined) return;
+    const type = alone ? l.text : piece[1];
+    // After the dates on their line stands the place: no type is one.
+    const afterDate = piece && dated({ text: l.text.slice(0, piece.index) });
+    if (!afterDate && onlyField(type, Math.min(i, at), Math.max(i, at))) return;
+    types[at].push(type);
+    rest[i] = alone ? null : l.text.slice(0, piece.index) + l.text.slice(piece.index + piece[0].length);
+  });
+  return lines.flatMap((l, i) => {
+    if (rest[i] === null) return [];
+    return rest[i] === l.text && !types[i].length ? [l] : [{ ...l, text: rest[i], types: types[i] }];
+  });
 }
 
 /** "05/2018 – Present, 40 hours/week, Salary: $98,000", a federal résumé's: the dates, then what follows them as text under them. */
@@ -83,12 +125,19 @@ export const NAME_DASH = /^\S.{0,39}?(?:\s+\((?:https?:\/\/|www\.)[^)\s]+\))?\s+
 export const isRemark = (text) => !text.includes(',') && text.split(/\s+/).length >= 4 && text.split(/\s+/).filter((w) => /^\p{Ll}+$/u.test(w)).length >= 2;
 
 const FROM_SCHOOL = /^(.{1,80}?)\s+from\s+(.{3,100}?)(?:\s+with\s+(?:an?\s+)?([\d.]+\s*(?:%|c?gpa|\/\s*\d+)?(?:\s*c?gpa)?))?(?:,?\s+in\s+((?:19|20)\d{2}))?\.?$/i;
+/** A degree by its letters ("B.Com", "MCA"), or a school year that stands for one: "XII", "Class X", "10th", "Intermediate". */
+const SHORT_DEGREE = /^(?:Class\s+)?(?:\p{Lu}[\p{L}.]{0,5}\p{Lu}(?!\p{L})|\p{Lu}\.\s?\p{L}|X\b|1[0-2](?:th\b|\+)|Intermediate\b|Matric|(?:(?:Higher|Senior)\s+)?Secondary\b|Graduation\b)/u;
+/** Whether what stands before "from" is a degree, no sentence's words: "Won a research grant", "Received a certificate". */
+const isDegree = (text) => {
+  const at = text.search(DEGREE);
+  return SHORT_DEGREE.test(text) || (at >= 0 && !/(?:^|\s)\p{Ll}/u.test(text.slice(0, at)));
+};
 
 /** "B.Tech (Computer Science) from ABC Institute, Pune with 78% in 2023" as the school, the degree, the year and the grade. */
 export function degreeFromSchool(lines) {
   return lines.flatMap((l) => {
     const m = l.hint || LIST_MARK.test(l.text) || l.text.includes('\t') ? null : FROM_SCHOOL.exec(l.text);
-    if (!m || !(m[3] || m[4])) return [l];
+    if (!m || !(m[3] || (m[4] && isDegree(m[1])))) return [l];
     const grade = m[3] ? [{ text: `Grade: ${m[3].trim()}`, depth: 0, gap: false }] : [];
     return [{ ...l, text: [m[2], m[1], m[4] && `Graduated ${m[4]}`].filter(Boolean).join('\t') }, ...grade];
   });

@@ -176,7 +176,7 @@ Migration v2: strips old `demo_*` jobs from prior seeds and re-injects current `
 ## Firestore layout
 
 ```
-users/{uid}/resumes/{resumeId}   → full Resume document
+users/{uid}/resumes/{resumeId}   → full Resume document, and `syncPast`: the versions (`updatedAt`) it replaced there
 users/{uid}/meta/deletions       → { ids: string[] }
 users/{uid}/jobs/{jobId}, users/{uid}/boards/{id}, users/{uid}/meta/{jobs|boards}
                                  → the Job Tracker's and Boards' lists (collectionSyncIo.js); each item

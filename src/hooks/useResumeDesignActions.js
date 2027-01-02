@@ -22,8 +22,8 @@ export function createDesignActions(patchActive, setAppState) {
 
   /**
    * Design → Save my design (B4): the open résumé's look (designLook) kept under `label`, on its template,
-   * and the résumé on it from now on — Reset returns to it. Returns the design's id. `replaceId`: the
-   * saved design of the same name (R4-DUX-30) — saving overwrites it, under its id, on every résumé that
+   * and the résumé on it from now on, printing as it did — Reset returns to it. Returns the design's id.
+   * `replaceId`: the saved design of the same name (R4-DUX-30) — saving overwrites it, under its id, on every résumé that
    * holds it, instead of adding a second card nobody can tell apart. Each résumé changed goes a version on,
    * so the sync carries the new look everywhere and no copy of the old one is left listed.
    */
@@ -34,7 +34,7 @@ export function createDesignActions(patchActive, setAppState) {
     if (id !== replaceId) {
       patchActive((r) => {
         const design = { label: name, engine: templateId(r.template), settings: designLook(r.settings) };
-        return { ...r, settings: { ...withOwnDesign(r.settings, id, design), templatePreset: id } };
+        return { ...r, settings: { ...withOwnDesign(r.settings, id, design), ...design.settings, templatePreset: id } };
       });
       return id;
     }
@@ -44,7 +44,7 @@ export function createDesignActions(patchActive, setAppState) {
       const design = { label: name, engine: templateId(active.template), settings: designLook(active.settings) };
       const now = Date.now();
       const resumes = prev.resumes.map((r) => {
-        if (r.id === prev.activeId) return { ...r, settings: { ...withOwnDesign(r.settings, id, design), templatePreset: id }, updatedAt: now };
+        if (r.id === prev.activeId) return { ...r, settings: { ...withOwnDesign(r.settings, id, design), ...design.settings, templatePreset: id }, updatedAt: now };
         return ownDesign(r.settings, id) ? { ...r, settings: withOwnDesign(r.settings, id, design), updatedAt: now } : r;
       });
       return { ...prev, resumes };

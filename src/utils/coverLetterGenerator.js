@@ -50,30 +50,29 @@ export function extractResumeHighlights(resume) {
   const p = resume?.personal || {};
   const sections = Array.isArray(resume?.sections) ? resume.sections.filter(isEntry) : [];
 
-  const expSec = sections.find(s => s.type === 'experience' && s.visible !== false);
-  const skillsSec = sections.find(s => s.type === 'skills' && s.visible !== false);
+  // The visible entries of every visible section of a type, as the résumé prints them: a blank résumé's
+  // own Experience and Skills can stand empty above the ones the user added.
+  const itemsOf = (type) => sections
+    .filter(s => s.type === type && s.visible !== false && Array.isArray(s.items))
+    .flatMap(s => s.items.filter(i => isEntry(i) && i.visible !== false));
 
   const topExperiences = [];
-  if (expSec && Array.isArray(expSec.items)) {
-    for (const item of expSec.items.filter(i => isEntry(i) && i.visible !== false)) {
-      const role = shown(item, 'role').trim();
-      const company = shown(item, 'company').trim();
-      // A new Experience section starts with one blank entry: an entry with neither a role nor a
-      // company has nothing to cite, so the letter cites the next one (R2-103).
-      if (!role && !company) continue;
-      topExperiences.push({ role, company, description: shown(item, 'description') });
-      if (topExperiences.length === 2) break;
-    }
+  for (const item of itemsOf('experience')) {
+    const role = shown(item, 'role').trim();
+    const company = shown(item, 'company').trim();
+    // A new Experience section starts with one blank entry: an entry with neither a role nor a
+    // company has nothing to cite, so the letter cites the next one (R2-103).
+    if (!role && !company) continue;
+    topExperiences.push({ role, company, description: shown(item, 'description') });
+    if (topExperiences.length === 2) break;
   }
 
   const topSkills = [];
-  if (skillsSec && Array.isArray(skillsSec.items)) {
-    for (const item of skillsSec.items.filter(i => isEntry(i) && i.visible !== false)) {
-      // Hidden skills print nothing (skillGroup), so the group cites nothing, not its name instead.
-      const hidden = Array.isArray(item.hiddenFields) && item.hiddenFields.includes('skills');
-      const list = (hidden ? '' : storedText(item.skills) || storedText(item.name)).split(/[,•;]+/).map(s => s.trim()).filter(Boolean);
-      topSkills.push(...list);
-    }
+  for (const item of itemsOf('skills')) {
+    // Hidden skills print nothing (skillGroup), so the group cites nothing, not its name instead.
+    const hidden = Array.isArray(item.hiddenFields) && item.hiddenFields.includes('skills');
+    const list = (hidden ? '' : storedText(item.skills) || storedText(item.name)).split(/[,•;]+/).map(s => s.trim()).filter(Boolean);
+    topSkills.push(...list);
   }
 
   // '' for a résumé with no name or title: the letter words around it, and its signature follows

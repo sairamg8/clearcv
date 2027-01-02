@@ -15,27 +15,35 @@ import { interviewValues, isBlankInterview } from '@/utils/jobInterviews';
 export function InterviewsForm({ interview = null, onSave, onCancel }) {
   const [start] = useState(() => interviewValues(interview));
   const [draft, setDraft] = useState(start);
+  // The draft as typed so far, not as last drawn: the date box may hand on its day only as the page goes.
+  const typed = useRef(start);
   // The user's own stages are the account's whose job list this is (as the job form's are the signed-in one's).
   const [owner] = useState(listOwner);
   const { customStages } = useJobStages(owner);
   // The kind this interview has is offered even when it is in neither list: imported, or a stage removed since.
   const kinds = [...new Set([...PREDEFINED_STAGES, ...customStages, start.kind].filter(Boolean))].map((k) => ({ value: k, label: k }));
   const blank = isBlankInterview(draft);
-  const set = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
+  const set = (key, value) => {
+    typed.current = { ...typed.current, [key]: value };
+    setDraft(typed.current);
+  };
   const field = (key) => ({ value: draft[key], onChange: (e) => set(key, e.target.value) });
   // Save or Cancel ended the edit: nothing is left to save as the form goes.
   const ended = useRef(false);
 
-  const changed = () => Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== start[key]));
+  const changed = () => Object.fromEntries(Object.entries(typed.current).filter(([key, value]) => value !== start[key]));
   const save = (values) => onSave(interview ? { ...values, id: interview.id } : values);
   function submit(e) {
     e.preventDefault();
     if (blank) return;
     ended.current = true;
-    save(changed());
+    const values = changed();
+    // Left as it was, it closes as Cancel does: written over itself, the job read as updated just now.
+    if (Object.keys(values).length) save(values);
+    else onCancel();
   }
   useCommitOnUnmount(() => {
-    if (ended.current || blank) return;
+    if (ended.current || isBlankInterview(typed.current)) return;
     const values = changed();
     // A time box reads as '' while a part of it is blank too: not known to be cleared.
     if (!values.time) delete values.time;

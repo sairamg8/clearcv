@@ -58,6 +58,8 @@ clearcv/
 │       ├── normalizeResume.js, dataVersion.js, defaultData*.js, starter*.js  # the data model
 │       ├── saveChain.js        # which save a stored list was made over: two tabs writing at once
 │       ├── importForeign.js    # habits of résumés made elsewhere, as lines the text import reads
+│       ├── importReferences.js # a References section's people, one entry each, where the text tells them apart
+│       ├── importSkillCase.js  # skill categories printed in capitals, read back in a readable case
 │       ├── letters.js, newResume.js  # a new letter / a new résumé from one of the user's résumés
 │       ├── pdfExportReactPDF.js                                      # PDF render + download
 │       ├── templatePicker.js   # Design → Template's cards, built from the table, designs and saved designs

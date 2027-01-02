@@ -14,7 +14,7 @@
 // sends what it held.
 import { queueChanges } from '@/utils/cloudSyncPlan';
 import { flushOnce } from '@/utils/cloudSyncFlush';
-import { checkFlush } from '@/utils/cloudSyncLineage';
+import { checkFlush, pastKnown } from '@/utils/cloudSyncLineage';
 
 /** Nothing waiting to be sent: queueChanges adds to it, a flush takes it whole. */
 export const emptyQueue = () => ({ writes: new Map(), deletes: new Set(), kept: new Set(), marked: new Set() });
@@ -104,7 +104,7 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
     try {
       await before;
       if (!current()) return;
-      const docs = await withDeadline(io.readDocs(user.uid, [...sendable.map((r) => r.id), ...queuedDeletes]));
+      const { docs, past } = await withDeadline(io.readDocs(user.uid, [...sendable.map((r) => r.id), ...queuedDeletes]));
       if (!current()) return;
       // A résumé deleted here while its copy was being read — another tab's Delete, through the storage
       // event: resumesChanged queued its deletion — is not written back. It was: the cloud's copy
@@ -115,7 +115,7 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       // out is not marked seen: its deletion, sent next, still finds another device's newer one (R8-0).
       const left = goneFrom(sendable);
       const { writes, copies, deletes, back } = checkFlush({ writes: sendable.filter((r) => !left.has(r.id)), deletes: queuedDeletes, docs, lineage: s.lineage });
-      s.lineage.synced(docs.filter((d) => !left.has(d.id)));
+      const replaces = pastKnown(past, s.lineage); // by the same knowledge: the copies just read do not count yet
       // A résumé the cloud had and has no longer may have been deleted on another device: an edit
       // of it made here — a version the cloud never had — was made where that deletion was never
       // seen, so it wins and comes off the deletion list (R2-029). Until then it was written under
@@ -129,20 +129,25 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       // Deleted while the deletion list was read, too: neither written nor taken off that list.
       const late = goneFrom(writes);
       const written = writes.filter((r) => !late.has(r.id));
+      // Seen from here on, as their conflict copies go out with this flush. Noted before the list was read, a
+      // read of it that failed left another device's copy known with no copy of it kept, for the next sync to replace.
+      s.lineage.synced(docs.filter((d) => !left.has(d.id)));
       // In a demo account a deleted original is flagged, not removed: its last copy stays in the
       // cloud so that restoring the originals on any device brings back the edited version.
       // Writing it again (a restore) replaces the whole document, flag included.
       const flush = {
-        uid: user.uid, writes: [...written, ...copies], deletes, kept, marked, demoAccount: isDemo(user),
+        uid: user.uid, writes: [...written, ...copies], past: replaces, deletes, kept, marked, demoAccount: isDemo(user),
         listRemove: missing.filter((id) => listed.includes(id) && written.some((r) => r.id === id)),
       };
       const sending = flush.writes.length || deletes.length
         ? flushOnce(flush, { commit: (uid, plan) => held.commit(uid, plan, source, current) })
         : null;
-      s.lineage.synced(flush.writes);
       handedOver();
       putBack([...copies, ...back]);
       const sent = await sending;
+      // Noted once the server has answered, and only what got through: a résumé it refused, noted as
+      // sent, looked unchanged here, and another device's edit replaced the only copy of this one's.
+      if (sent && current()) s.lineage.synced(sent.sets);
       // The cloud has them: the store stops keeping them for the next first sync, which would send
       // them again — over a restore another device made since (R8-1).
       if (deletes.length) store.forgetDeletions(deletes, sentAt, user.uid);

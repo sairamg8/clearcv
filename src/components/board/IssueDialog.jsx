@@ -122,7 +122,8 @@ function IssueView({ board, issue, onClose, onOpenIssue }) {
   const workspace = useWorkspace();
   const confirm = useConfirmOptional();
   const { toast } = useToast();
-  const [checklistOpen, setChecklistOpen] = useState(false);
+  // How often "Add checklist item" was pressed: each press draws the checklist anew, its field taking the focus.
+  const [checklistOpen, setChecklistOpen] = useState(0);
   const boardPath = `/boards/${encodeURIComponent(board.id)}`;
   const onBoardPage = useLocation().pathname === boardPath;
 
@@ -248,7 +249,7 @@ function IssueView({ board, issue, onClose, onOpenIssue }) {
               <InlineEdit value={issue.title} onCommit={(title) => update({ title })} label="Summary" className="break-words text-2xl font-medium" />
             </h2>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" leftIcon={CheckSquare} onClick={() => setChecklistOpen(true)}>Add checklist item</Button>
+              <Button size="sm" leftIcon={CheckSquare} onClick={() => setChecklistOpen((n) => n + 1)}>Add checklist item</Button>
               {issue.type === 'epic' && (
                 <Button size="sm" leftIcon={ListPlus} onClick={() => workspace?.openCreate({ boardId: board.id, epicId: issue.id })}>Add child issue</Button>
               )}
@@ -258,8 +259,8 @@ function IssueView({ board, issue, onClose, onOpenIssue }) {
             <h3 id="issue-description-heading" className="text-sm font-semibold text-cv-ink">Description</h3>
             <Description value={issue.description} onSave={(description) => update({ description })} />
           </section>
-          {(issue.checklist.length > 0 || checklistOpen) && (
-            <IssueChecklist key={checklistOpen ? 'open' : 'closed'} items={issue.checklist} onChange={(checklist) => update({ checklist })} readNow={checklistNow} autoFocus={checklistOpen} />
+          {(issue.checklist.length > 0 || checklistOpen > 0) && (
+            <IssueChecklist key={checklistOpen} items={issue.checklist} onChange={(checklist) => update({ checklist })} readNow={checklistNow} autoFocus={checklistOpen > 0} />
           )}
           {issue.type === 'epic' && (
             <ChildIssues board={board} epic={issue} onOpen={onOpenIssue} onAdd={() => workspace?.openCreate({ boardId: board.id, epicId: issue.id })} />

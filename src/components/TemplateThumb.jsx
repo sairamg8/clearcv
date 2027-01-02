@@ -14,14 +14,17 @@ import { withLook } from '@/utils/templateSwitch';
 let sample = null;
 const sampleResume = () => (sample ??= buildResumeFromStarter(STARTER_TEMPLATES[0].id, 'look_sample'));
 
-// Not what a sample page prints: the user's uploaded icons are images of their own, and the design
-// bookkeeping prints nothing.
-const NOT_DRAWN = ['customContactIcons', 'myDesigns', 'templatePreset'];
+// Not what a sample page prints: the user's uploaded icons are images of their own, and the saved
+// designs print nothing. The id of the design picked stays: ATS Professional's prints (withPresetPrints).
+const NOT_DRAWN = ['customContactIcons', 'myDesigns'];
 
-/** The sample résumé in `card`'s look (utils/templatePicker.js), or its letter. */
+/**
+ * The sample résumé in `card`'s look (utils/templatePicker.js), or its letter: the card's settings, and its
+ * sections laid out as the pick lays them out (ATS Professional leads a job with the role).
+ */
 export function lookResume(card, { letter = false } = {}) {
   const settings = Object.fromEntries(Object.entries(card.look || {}).filter(([k]) => !NOT_DRAWN.includes(k)));
-  return { ...sampleResume(), template: card.engine, settings, ...(letter ? { kind: LETTER_KIND } : {}) };
+  return { ...sourceOnLook(sampleResume(), card), settings, ...(letter ? { kind: LETTER_KIND } : {}) };
 }
 
 /** The look `card` puts a résumé on (templateSwitch.withLook): its template or design, and its Layout. */

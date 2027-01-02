@@ -174,7 +174,7 @@ export async function commitHolding(io, uid, plan, { held, source, resumes, onli
     if (!unchanged(r.id)) continue;
     try {
       // Its id comes off the deletion list with it, and only with it (R2-029).
-      await io.commit(uid, { ...NOTHING, sets: [r], listRemove: (plan.listRemove || []).filter((id) => id === r.id) });
+      await io.commit(uid, { ...NOTHING, sets: [r], past: plan.past, listRemove: (plan.listRemove || []).filter((id) => id === r.id) });
       sets.push(r);
     } catch (e) {
       if (failureKind(e, online()) !== 'stop') throw e;

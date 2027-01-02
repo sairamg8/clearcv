@@ -61,6 +61,8 @@ export function MonthPicker({ label, value, onChange, disabled }) {
   return (
     <div className={disabled ? 'opacity-40 pointer-events-none' : ''}>
       {label && <label htmlFor={id} className="block text-xs text-cv-muted mb-1">{label}</label>}
+      {/* Greyed, the selects are disabled too: the class stops the mouse only, and a key pressed in one
+          wrote over the End Date kept under a current entry. */}
       {/* The selects may shrink below their widest option (min-w-0), so a narrow picker stays in its
           own cell instead of running under the one beside it (R4-DPH-27); 16 px on touch, as
           InputField is (R4-DPH-28). */}
@@ -69,6 +71,7 @@ export function MonthPicker({ label, value, onChange, disabled }) {
           id={id}
           aria-label={name ? `${name} month` : 'Month'}
           value={monthStr}
+          disabled={disabled}
           onChange={e => update(e.target.value, yearStr)}
           className="flex-1 min-w-0 px-2 py-1.5 text-sm pointer-coarse:text-base text-cv-ink border border-cv-field rounded-cv-control focus:outline-none focus:ring-2 focus:ring-cv-brand bg-cv-surface"
         >
@@ -78,6 +81,7 @@ export function MonthPicker({ label, value, onChange, disabled }) {
         <select
           aria-label={name ? `${name} year` : 'Year'}
           value={yearStr}
+          disabled={disabled}
           onChange={e => update(monthStr, e.target.value)}
           className="flex-1 min-w-0 px-2 py-1.5 text-sm pointer-coarse:text-base text-cv-ink border border-cv-field rounded-cv-control focus:outline-none focus:ring-2 focus:ring-cv-brand bg-cv-surface"
         >

@@ -32,8 +32,9 @@ not heard twice.
   deleted in either stays deleted whatever the other tab did to it, and the order is the one the tab that
   moved entries gave (the later writer's if both did); lists of words (hidden fields) as sets; a text both
   tabs changed keeps both changes when they touch different parts of it (compared as the common prefix and
-  suffix of each change against `base`), two insertions at one point in the order of their writers; a leaf
-  both tabs changed to different values, or changes of one text that overlap, go to the later writer (the
+  suffix of each change against `base`), two insertions at one point in the order of their writers unless they
+  would run into one word; a leaf both tabs changed to different values (a day, a colour, an id, a choice is
+  taken whole: `PICKED`), or changes of one text that overlap or would make one word, go to the later writer (the
   résumé's `updatedAt`, then its JSON as the tie-break), so that both tabs weigh the same two copies the same
   way and end on the same résumé. A merge that is neither copy is stamped one past the later `updatedAt`
   (cloud sync versions a résumé by it). A part nobody changed here keeps its object, so no preview is rebuilt.
@@ -135,7 +136,7 @@ on hover); what a failure means: `src/utils/cloudSyncRetry.js`.
 
 1. Fetch all `users/{uid}/resumes`
 2. Fetch `users/{uid}/meta/deletions`
-3. Merge with local using `updatedAt` and deleted ID sets
+3. Merge with local by the versions this browser knows (below), by `updatedAt` where it knows none, and by deleted ID sets
 4. Batch write merged set back to Firestore
 5. `store.loadResumes(merged)`
 
@@ -164,9 +165,12 @@ equality only, never by clock. The store keeps the cloud's versions it last knew
 | When | What happens |
 |------|--------------|
 | A flush finds a copy in the cloud this page never saw (another device edited it since) | both kept: this page's copy under its id, the other one as a new résumé **"<name> (conflict copy)"** — on every device; its id comes from the résumé and the other device's version, so two tabs that find the same conflict write one copy (R5-HUNT6) |
-| A deletion made from a copy older than the cloud's | not sent: the newer copy comes back (as R8-0 at a first sync) |
+| A deletion made from a copy older than the cloud's | not sent: the newer copy comes back (as R8-0 at a first sync, which also goes by the versions known here, so an edit stamped by a slow clock is kept) |
 | First sync: the copy here is one the cloud had, the cloud's is newer | the cloud's loads, whatever the clocks say |
-| First sync: changed on both sides (an offline edit, even across a reload) | both kept, as above |
+| First sync: changed only here (an offline edit, one held back), the cloud's copy still one this browser knows | the copy here is written, whatever the clocks say |
+| First sync: this browser's last upload got there but its answer never came (the page closed within that second), and another device edited that copy | the cloud's loads, alone: its document names the versions it replaced (`syncPast`, the latest 200), and the copy here is one of them. Read off the document before it reaches the list (`cloudSyncIo.js`) |
+| First sync: changed on both sides (an offline edit, even across a reload; one held back as too large or refused, which counts as sent only once the server took it) | both kept, as above |
+| First sync: the cloud's copy was to load, but the résumé was typed in, deleted or put back here while the batch was on its way | the cloud's copy is not counted as seen: the next flush keeps both, or lets the newer copy come back after a deletion |
 | The tab is shown again ≥ 10 s after the account was read | the account is read again, so the next edit starts from the other device's copy |
 | Deleted on another device, edited here where the deletion was never seen (a page left open, or offline; R2-029) — not one this browser already holds as deleted (another tab's Delete, while a flush reads) | the edit wins: written under its id, taken off the deletion list, back on every device. A copy the cloud had, written again (a demo restore racing a deletion for good), is no edit: it stays listed (V2OWNER-DATA-0); one held back (too large) stays listed until it goes |
 | First sync: a listed id the cloud holds again (an older build wrote it back after the deletion) | loaded and taken off the list; a demo account's original there (a restore's copy) is removed from the cloud instead |
@@ -179,8 +183,9 @@ When that account signs out — or another signs in while the list is still the 
 leaves the browser: what the account's cloud holds goes (its next sign-in brings it back); a change
 that cloud lacks (typed within the pause, offline, or held back as too large) is kept aside for it
 (`stashed[uid]`), off the dashboard and out of every other account's sync, and sent at its next
-first sync. Its waiting deletions stay (they are its own). A list no account synced (made signed
-out) still joins whoever signs in; a build with no cloud keeps its list (its only copy).
+first sync. Its waiting deletions stay (they are its own), and the version its cloud had of each is kept
+aside too, so that sync keeps an edit another device made meanwhile whatever its clock said. A list no
+account synced (made signed out) still joins whoever signs in; a build with no cloud keeps its list (its only copy).
 
 ## Demo accounts — the owner's ORIGINAL résumés always come back
 
@@ -261,7 +266,8 @@ original even when it was marked here and deleted before a flush sent the mark. 
 résumé was an original is decided by the copy deleted: the write queue tracks it (`queueChanges`
 → `kept`), and so does the store's deletion record (`deletedInfo[id].keep`) for the first sync; an
 older build's entry falls back to the cloud copy's mark. The first sync treats flagged ids like
-deletion-list ids (excluded from the merge, local copies too, unless edited since) and hands the
+deletion-list ids (excluded from the merge, local copies too, unless edited since: newer, or an edit
+the cloud never had by the versions this browser knows) and hands the
 flagged originals, flag stripped, to the restore. A restore rewrites the whole doc, which drops
 the flag; a restored original that is on the deletion list (removed outright by an older build)
 comes off it in the same batch. Outside a demo account a flagged doc is removed at the first sync
@@ -357,8 +363,8 @@ what the PDF prints — hidden fields' values blanked (a hidden contact's Displa
 with it), only the `personal` keys the PDF reads, a section's dates with Show dates off and its
 locations with Show location off blanked, hidden sections and entries, entries that print nothing
 (blank, or every field hidden: the panel neither counts one nor calls adding one a change,
-R5-HUNT12) and sections with no entry that prints dropped, the design's saved designs, last-applied look name and hidden contacts' icons left
-out, no cover letter, no dashboard name, no id. It is written to `public/{shareId}` (`{ owner, resume,
+R5-HUNT12) and sections with no entry that prints dropped, the design's saved designs, last-applied look name (what ATS Professional's prints is
+kept as settings, `withPresetPrints`) and hidden contacts' icons left out, no cover letter, no dashboard name, no id. It is written to `public/{shareId}` (`{ owner, resume,
 publishedAt }`, `shareId` a random uuid) together with `users/{uid}/shares/{resumeId}` (`{ shareId,
 publishedAt }`) in one transaction; Publish first reads that record and reuses the link it names, so two tabs
 or devices never make two copies — two Publishes at the same moment included: the second's write is
