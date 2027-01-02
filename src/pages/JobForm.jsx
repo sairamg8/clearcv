@@ -1,8 +1,9 @@
-import { useContext, useEffect, useRef, useState, useId } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useId } from 'react';
 import { UNSAFE_DataRouterContext, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { listOwner, useJobStore } from '@/hooks/useJobStore';
 import { useJobStages } from '@/hooks/useJobStages';
+import { useCommitOnUnmount } from '@/hooks/useCommitOnUnmount';
 import { FORM_FIELDS, formPatch, jobFormValues, withFormStatus } from '@/utils/jobEdits';
 import { DRAFT_OWNER, clearDraft, draftKey, readDraft, writeDraft } from '@/components/job/JobFormDraft';
 import { JobFormFields } from '@/components/job/JobFormFields';
@@ -72,7 +73,13 @@ function JobFormBody({ store, auth }) {
   // Deleted in another tab while this form was open: keep the input, offer it as a new job (J-16).
   const gone = isEdit && Boolean(opened) && !existing && !accountLeft;
 
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  // What the fields hold, with what one hands on after the last draw: a date box left by the browser's Back.
+  const latest = useRef(form);
+  useLayoutEffect(() => { latest.current = form; });
+  const set = (k, v) => {
+    latest.current = { ...latest.current, [k]: v };
+    setForm(f => ({ ...f, [k]: v }));
+  };
   // A new job's untouched applied date follows the status: none for Saved (J-10).
   const setStatus = v => setForm(f => withFormStatus(f, v, { isNew: !isEdit, filledIn: start.appliedDate }));
   const canSave = Boolean((form.company || '').trim() || (form.role || '').trim());
@@ -128,6 +135,11 @@ function JobFormBody({ store, auth }) {
     if (dirty) writeDraft(key, formPatch(start, form), owner);
     else clearDraft(key);
   }, [dirty, form, key, start, owner]);
+  // The day a date box handed on as the page went is in no draft yet, and nothing asked about it.
+  useCommitOnUnmount(() => {
+    const late = formPatch(start, latest.current);
+    if (latest.current !== form && !leavingRef.current && !accountLeft && Object.keys(late).length) writeDraft(key, late, owner);
+  });
 
   function discardRestored() {
     clearDraft(key);
