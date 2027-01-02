@@ -12,7 +12,7 @@ import { deletionEntries } from '@/utils/localDeletions';
 import { backoff, failureReport } from '@/utils/cloudSyncRetry';
 import { createHeld } from '@/utils/cloudSyncHeld';
 import { createQueue, emptyQueue } from '@/utils/cloudSyncQueue';
-import { createLineage, neverTaken } from '@/utils/cloudSyncLineage';
+import { createLineage, neverTaken, pastKnown } from '@/utils/cloudSyncLineage';
 import { stashOf } from '@/utils/cloudSyncLeave';
 
 /**
@@ -246,7 +246,7 @@ export function createCloudSync({
       if (stash) s.lineage.base(stash.versions);
       const plan = planInitialSync({
         local, deletions: deletionEntries(appState), cloud: cloud.docs, cloudDeleted: cloud.deleted,
-        demoAccount: isDemo(user), uid: user.uid, lineage: s.lineage,
+        demoAccount: isDemo(user), uid: user.uid, lineage: s.lineage, past: cloud.past,
       });
 
       // Deletions this browser never sent reach the cloud in the same batch, before the store
@@ -255,7 +255,7 @@ export function createCloudSync({
       // A listed id comes off the list only with its copy: not while that copy is held back (R2-029).
       const sets = held.sendable(user.uid, plan.sets);
       const listRemove = plan.listRemove.filter((id) => sets.some((r) => r.id === id) || !plan.sets.some((r) => r.id === id));
-      const sent = await held.commit(user.uid, { ...plan, sets, listRemove }, own, () => gen === s.gen);
+      const sent = await held.commit(user.uid, { ...plan, sets, past: pastKnown(cloud.past, s.lineage), listRemove }, own, () => gen === s.gen);
       if (gen !== s.gen) return;
       // A copy the store will not take, its résumé changed here while the batch was on its way, is not
       // seen here: marked so, the change was written over another device's edit with no conflict copy.

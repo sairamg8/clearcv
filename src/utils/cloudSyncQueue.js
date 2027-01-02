@@ -14,7 +14,7 @@
 // sends what it held.
 import { queueChanges } from '@/utils/cloudSyncPlan';
 import { flushOnce } from '@/utils/cloudSyncFlush';
-import { checkFlush } from '@/utils/cloudSyncLineage';
+import { checkFlush, pastKnown } from '@/utils/cloudSyncLineage';
 
 /** Nothing waiting to be sent: queueChanges adds to it, a flush takes it whole. */
 export const emptyQueue = () => ({ writes: new Map(), deletes: new Set(), kept: new Set(), marked: new Set() });
@@ -104,7 +104,7 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
     try {
       await before;
       if (!current()) return;
-      const docs = await withDeadline(io.readDocs(user.uid, [...sendable.map((r) => r.id), ...queuedDeletes]));
+      const { docs, past } = await withDeadline(io.readDocs(user.uid, [...sendable.map((r) => r.id), ...queuedDeletes]));
       if (!current()) return;
       // A résumé deleted here while its copy was being read — another tab's Delete, through the storage
       // event: resumesChanged queued its deletion — is not written back. It was: the cloud's copy
@@ -115,6 +115,7 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       // out is not marked seen: its deletion, sent next, still finds another device's newer one (R8-0).
       const left = goneFrom(sendable);
       const { writes, copies, deletes, back } = checkFlush({ writes: sendable.filter((r) => !left.has(r.id)), deletes: queuedDeletes, docs, lineage: s.lineage });
+      const replaces = pastKnown(past, s.lineage); // by the same knowledge: the copies just read do not count yet
       // A résumé the cloud had and has no longer may have been deleted on another device: an edit
       // of it made here — a version the cloud never had — was made where that deletion was never
       // seen, so it wins and comes off the deletion list (R2-029). Until then it was written under
@@ -135,7 +136,7 @@ export function createQueue({ s, io, store, report, held, timers, flushDelay, cl
       // cloud so that restoring the originals on any device brings back the edited version.
       // Writing it again (a restore) replaces the whole document, flag included.
       const flush = {
-        uid: user.uid, writes: [...written, ...copies], deletes, kept, marked, demoAccount: isDemo(user),
+        uid: user.uid, writes: [...written, ...copies], past: replaces, deletes, kept, marked, demoAccount: isDemo(user),
         listRemove: missing.filter((id) => listed.includes(id) && written.some((r) => r.id === id)),
       };
       const sending = flush.writes.length || deletes.length

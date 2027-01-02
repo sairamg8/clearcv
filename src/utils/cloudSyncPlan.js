@@ -41,6 +41,7 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  *   cloudDeleted  the account's deletion list
  *   demoAccount   the account is a demo account (its deleted originals are flagged)
  *   lineage       the copies this browser has seen (cloudSyncLineage.createLineage), or null
+ *   past          the versions each of the cloud's copies replaced ({ id: versionsHeld }, cloudSyncLineage.js)
  * Returns
  *   merged       the list to load: newer copy wins, deletions left out — but by `lineage` (R2-004):
  *                a copy here that the cloud had takes the cloud's other one, one changed only here
@@ -87,7 +88,7 @@ const unflagged = ({ deleted: _deleted, ...r }) => r;
  * edited is removed and listed, as if deleted for good; an edited one is a résumé again — its flag
  * dropped, it is merged and written back like any, and a deletion made here still applies to it.
  */
-export function planInitialSync({ local = [], deletions = [], cloud = [], cloudDeleted = [], demoAccount = false, uid = null, lineage = null }) {
+export function planInitialSync({ local = [], deletions = [], cloud = [], cloudDeleted = [], demoAccount = false, uid = null, lineage = null, past = {} }) {
   const localById = new Map(local.filter(hasId).map((r) => [r.id, r]));
   // Newer than the flagged copy, or a version the cloud never had of one it is known to have had: the
   // time alone took an edit stamped by a slow clock for an older copy, and dropped it with the résumé.
@@ -146,7 +147,7 @@ export function planInitialSync({ local = [], deletions = [], cloud = [], cloudD
   ])];
 
   const live = docs.filter((r) => !r.deleted && !excluded.has(r.id));
-  const { pulled, ours, copies } = lineage ? sortOut(local.filter(hasId), live, lineage) : { pulled: new Set(), ours: new Set(), copies: [] };
+  const { pulled, ours, copies } = lineage ? sortOut(local.filter(hasId), live, lineage, past) : { pulled: new Set(), ours: new Set(), copies: [] };
   const merged = mergeResumeLists([...local.filter((r) => !pulled.has(r?.id)), ...copies], docs.filter((r) => !r.deleted && !ours.has(r.id)), excluded);
   // `!(>=)`: a copy with no time of its own, on either side, is written.
   const sets = merged.filter((r) => { const c = byId.get(r.id); return !c || c.deleted || revived.has(r.id) || ours.has(r.id) || !(c.updatedAt >= r.updatedAt); });

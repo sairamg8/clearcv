@@ -168,6 +168,7 @@ equality only, never by clock. The store keeps the cloud's versions it last knew
 | A deletion made from a copy older than the cloud's | not sent: the newer copy comes back (as R8-0 at a first sync, which also goes by the versions known here, so an edit stamped by a slow clock is kept) |
 | First sync: the copy here is one the cloud had, the cloud's is newer | the cloud's loads, whatever the clocks say |
 | First sync: changed only here (an offline edit, one held back), the cloud's copy still one this browser knows | the copy here is written, whatever the clocks say |
+| First sync: this browser's last upload got there but its answer never came (the page closed within that second), and another device edited that copy | the cloud's loads, alone: its document names the versions it replaced (`syncPast`, the latest 200), and the copy here is one of them. Read off the document before it reaches the list (`cloudSyncIo.js`) |
 | First sync: changed on both sides (an offline edit, even across a reload; one held back as too large or refused, which counts as sent only once the server took it) | both kept, as above |
 | First sync: the cloud's copy was to load, but the résumé was typed in, deleted or put back here while the batch was on its way | the cloud's copy is not counted as seen: the next flush keeps both, or lets the newer copy come back after a deletion |
 | The tab is shown again ≥ 10 s after the account was read | the account is read again, so the next edit starts from the other device's copy |

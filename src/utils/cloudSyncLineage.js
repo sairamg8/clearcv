@@ -54,6 +54,27 @@ export function createLineage() {
 }
 
 /**
+ * The one field the sync adds to a résumé's document: the versions it replaced in the cloud, oldest first. An
+ * upload can get there while its answer never reaches this browser (the page closed within that second). Its own
+ * copy then read as one the cloud never had, and the edit another device made on top of it as a conflict: the
+ * older text came back under the résumé's name, the newer beside it as a conflict copy. Read off every document
+ * before it reaches the list (cloudSyncIo.js): the store holds a résumé as it always did.
+ */
+export const PAST = 'syncPast';
+/** How many are kept: each pause in typing is an upload, so a long edit on the other device fits. */
+const PAST_KEPT = 200;
+
+/** The versions the cloud is known to have held of the résumé in this document: those it replaced, and its own. */
+export const versionsHeld = (data) => [...(Array.isArray(data[PAST]) ? data[PAST] : []), data.updatedAt].filter(Number.isFinite).slice(-PAST_KEPT);
+
+/**
+ * `past` ({ id: versionsHeld } of the documents just read) as the documents written over them name it: only for a
+ * résumé known here. What a version named there held was then seen here, or goes on as a conflict copy. One written
+ * over a copy this browser knew nothing of (the newer of the two won, whole) starts anew: it is no proof of that one.
+ */
+export const pastKnown = (past, lineage) => Object.fromEntries(Object.entries(past).filter(([id]) => lineage.knows(id)));
+
+/**
  * The id of the conflict copy of `doc`, the same wherever the fork is found: from the résumé's id
  * and the other device's version. Two tabs of one browser (or two devices) that read the cloud
  * before either wrote both find the same fork; each used to make its copy under a new random id,
@@ -70,14 +91,15 @@ export function conflictCopy(doc, id = conflictId(doc)) {
 
 /**
  * A first sync's résumés here (`local`) against the account's live copies (`docs`: not deleted,
- * not left out of the merge), by what `lineage` knows. Returns { pulled, ours, copies }:
+ * not left out of the merge), by what `lineage` knows and the versions these copies replaced (`past`:
+ * { id: versionsHeld }). Returns { pulled, ours, copies }:
  *   pulled  ids whose copy here is one the cloud had: the cloud's newer copy is loaded, whatever
  *           the clocks say
  *   ours    ids changed here since the cloud had them: the copy here is kept and written, whatever
  *           the clocks say
  *   copies  the cloud's copies of those changed there too, as new résumés (conflictCopy)
  */
-export function sortOut(local, docs, lineage, copyId = conflictId) {
+export function sortOut(local, docs, lineage, past = {}, copyId = conflictId) {
   const here = new Map(local.filter(Boolean).map((r) => [r.id, r]));
   const pulled = new Set();
   const ours = new Set();
@@ -86,7 +108,9 @@ export function sortOut(local, docs, lineage, copyId = conflictId) {
     const mine = here.get(doc.id);
     if (!mine || mine.updatedAt === doc.updatedAt || !lineage.knows(doc.id)) continue;
     const theirs = lineage.elsewhere(doc.id, doc.updatedAt);
-    if (lineage.isSynced(doc.id, mine.updatedAt)) {
+    // Sent from here with no answer, and then replaced: the cloud's copy was made on top of this one.
+    const replaced = theirs && Boolean(past[doc.id]?.includes(mine.updatedAt));
+    if (replaced || lineage.isSynced(doc.id, mine.updatedAt)) {
       if (theirs) pulled.add(doc.id);
     } else if (theirs) {
       ours.add(doc.id);
