@@ -1,10 +1,9 @@
 // The Sidebar template, Tags and Bars print a skill category in capitals (skills.js, skillCategory). The import reads
 // such a section's categories back in a readable case: "LANGUAGES" as "Languages", "CI/CD" as it is.
 
-/** Words written in a case of their own, by their capitals. */
-const OWN_CASE = new Map(['DevOps', 'DevSecOps', 'MLOps', 'NoSQL', 'MySQL', 'PostgreSQL', 'JavaScript', 'TypeScript', 'GraphQL', 'GitHub',
-  'GitLab', 'SaaS', 'PaaS', 'IaaS', 'APIs', 'iOS', 'macOS', 'JSON', 'REST', 'AJAX', 'SOAP', 'RHEL', 'CUDA', 'FPGA', 'SCADA', 'HIPAA']
-  .map((w) => [w.toUpperCase(), w]));
+/** Words written in a case of their own, by their capitals. In one string: a site's name quoted alone marks a table of contact fields (contacts.js). */
+const OWN_CASE = new Map(('DevOps DevSecOps MLOps NoSQL MySQL PostgreSQL JavaScript TypeScript GraphQL GitHub GitLab SaaS PaaS IaaS APIs iOS macOS '
+  + 'JSON REST AJAX SOAP RHEL CUDA FPGA SCADA HIPAA').split(' ').map((w) => [w.toUpperCase(), w]));
 /** Short words that are no abbreviation: any other of up to three letters is taken for one ("AWS", "ERP", "QA"). */
 const SHORT_WORD = new Set(['WEB', 'APP', 'DEV', 'OPS', 'BIG', 'KEY', 'NEW', 'GO', 'NO', 'NON', 'TOP', 'END',
   'LOW', 'PRE', 'LAB', 'LAW', 'TAX', 'ART', 'AD', 'ADS', 'PAY', 'JOB', 'CAR', 'AIR', 'OIL', 'GAS']);
